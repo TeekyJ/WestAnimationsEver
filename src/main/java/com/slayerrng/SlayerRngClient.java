@@ -5,10 +5,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.slayerrng.detect.ChatParser;
 import com.slayerrng.detect.KillTracker;
 import com.slayerrng.detect.Sidebar;
+import com.slayerrng.loot.ItemValueApi;
 import com.slayerrng.loot.LootEntry;
 import com.slayerrng.loot.RevenantLoot;
 import com.slayerrng.ui.CaseScreen;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -47,6 +49,7 @@ public final class SlayerRngClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		config = Config.load();
+		ItemValueApi.initialize(FabricLoader.getInstance().getConfigDir());
 
 		ClientReceiveMessageEvents.ALLOW_GAME.register(this::onMessage);
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);

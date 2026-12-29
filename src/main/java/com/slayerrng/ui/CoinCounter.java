@@ -7,23 +7,15 @@ import java.util.List;
  * Time-based coin count for a MAX WIN showcase.
  *
  * <p>The displayed value is always derived from time, rather than advanced by a
- * fixed amount per frame. It therefore keeps increasing through intermediate
- * values even when a milestone pops, shakes or plays a sound. The quadratic
- * curve starts slowly and accelerates as the value gets larger.</p>
+ * fixed amount per frame. A high-power curve makes the opening deliberately
+ * slow: zero stays at zero for a beat, small values creep upward, and the last
+ * part of the count becomes very fast. The whole count remains bounded to a
+ * short showcase instead of taking minutes to finish.</p>
  */
 final class CoinCounter {
-	static final double START_DELAY = 0.45;
-
-	/*
-	 * Deliberate payday milestones rather than a pause at every 5M. The exact
-	 * item value is always appended as the final milestone.
-	 */
-	private static final long[] MILESTONE_VALUES = {
-		5_000_000L, 10_000_000L, 20_000_000L, 30_000_000L, 40_000_000L,
-		50_000_000L, 75_000_000L, 100_000_000L, 150_000_000L, 200_000_000L,
-		250_000_000L, 500_000_000L, 750_000_000L, 1_000_000_000L,
-		2_000_000_000L, 5_000_000_000L, 10_000_000_000L
-	};
+	static final double START_DELAY = 0.35;
+	static final long MILESTONE_STEP = 5_000_000L;
+	private static final double ACCELERATION_POWER = 6.0;
 
 	private final long target;
 	private final double duration;
@@ -55,14 +47,14 @@ final class CoinCounter {
 			return target;
 		}
 		double progress = (time - START_DELAY) / duration;
-		double scaled = target * progress * progress;
-		// timeForValue uses sqrt; tolerate a few ULPs so evaluating at a
+		double scaled = target * Math.pow(progress, ACCELERATION_POWER);
+		// timeForValue uses a root; tolerate a few ULPs so evaluating at a
 		// milestone's nominal time does not floor one coin below that milestone.
 		long value = (long) Math.floor(scaled + Math.ulp(scaled) * 4.0);
 		return Math.max(0, Math.min(target - 1, value));
 	}
 
-	/** Continuous 0..1 count progress used for the coin amount's gradual font growth. */
+	/** Continuous 0..1 time progress used for the coin amount's gradual font growth. */
 	double progressAt(double time) {
 		if (target == 0 || time <= START_DELAY) {
 			return 0;
@@ -70,8 +62,7 @@ final class CoinCounter {
 		if (time >= endTime()) {
 			return 1;
 		}
-		double progress = (time - START_DELAY) / duration;
-		return progress * progress;
+		return (time - START_DELAY) / duration;
 	}
 
 	List<Milestone> milestones() {
@@ -79,7 +70,8 @@ final class CoinCounter {
 	}
 
 	/**
-	 * Every milestone crossed between two displayed values, in ascending order.
+	 * Every 5M milestone crossed between two displayed values, in ascending order,
+	 * followed by the exact final value when it is not already a 5M milestone.
 	 *
 	 * <p>This is intentionally based on values rather than wall-clock timestamps:
 	 * a slow frame can jump over several milestones, and none of those events may
@@ -99,7 +91,7 @@ final class CoinCounter {
 		return List.copyOf(crossed);
 	}
 
-	/** A milestone value and its nominal showcase time on the quadratic curve. */
+	/** A milestone value and its nominal showcase time on the accelerating curve. */
 	record Milestone(long value, double time) {
 	}
 
@@ -108,30 +100,42 @@ final class CoinCounter {
 			return List.of();
 		}
 		List<Milestone> result = new ArrayList<>();
-		for (long value : MILESTONE_VALUES) {
-			if (value < target) {
-				result.add(new Milestone(value, timeForValue(target, value, duration)));
+		for (long value = MILESTONE_STEP; value < target; ) {
+			result.add(new Milestone(value, timeForValue(target, value, duration)));
+			if (value > Long.MAX_VALUE - MILESTONE_STEP) {
+				break;
 			}
+			value += MILESTONE_STEP;
 		}
-		// The final value gets its own celebration even when it is not round.
-		result.add(new Milestone(target, START_DELAY + duration));
+		// The final value gets its own celebration even when it is not a multiple
+		// of 5M (and even when it is, so the exact target always lands with a pop).
+		if (result.isEmpty() || result.get(result.size() - 1).value() != target) {
+			result.add(new Milestone(target, START_DELAY + duration));
+		}
 		return List.copyOf(result);
 	}
 
 	private static double timeForValue(long target, long value, double duration) {
-		if (value == target) {
+		if (value <= 0) {
+			return START_DELAY;
+		}
+		if (value >= target) {
 			return START_DELAY + duration;
 		}
-		double progress = Math.sqrt((double) value / (double) target);
+		double progress = Math.pow((double) value / (double) target, 1.0 / ACCELERATION_POWER);
 		return START_DELAY + duration * progress;
 	}
 
-	/** Longer counts get more time, while the curve itself always accelerates. */
+	/**
+	 * Keep the count snappy and never longer than the previous small-value count.
+	 * Larger values may use a little more time, but the whole counter stays below
+	 * six seconds; the acceleration, rather than a long hold, creates the drama.
+	 */
 	static double durationFor(long target) {
 		if (target <= 1_000_000L) {
 			return 3.5;
 		}
 		double millions = (double) target / 1_000_000.0;
-		return Math.max(4.0, Math.min(9.0, 3.5 + 1.75 * Math.log10(millions)));
+		return Math.max(4.0, Math.min(6.0, 3.5 + 0.75 * Math.log10(millions)));
 	}
 }

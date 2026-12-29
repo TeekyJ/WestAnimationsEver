@@ -1,6 +1,7 @@
 package com.slayerrng.ui;
 
 import com.slayerrng.Config;
+import com.slayerrng.loot.ItemValueApi;
 import com.slayerrng.loot.LootEntry;
 import com.slayerrng.loot.Rarity;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,32 +30,37 @@ import java.util.Random;
  *   <li><b>Settle</b> — the stopped reel sits on the winner for a beat, glowing,
  *       so you can see what you got before the showcase.</li>
  *   <li><b>Showcase</b> — the winning item zooms in big and floats in a rarity glow
- *       with rings, sparkles and a flash, like the CS2 skin showcase. Worthy drops
+ *       with light beams, sparkles and a flash, like the CS2 skin showcase. Worthy drops
  *       add a MAX WIN gold rain and accelerating continuous coin counter.</li>
  * </ol>
  * It is a real Screen, so you cannot walk or look around while it is up.
  */
 public final class CaseScreen extends Screen {
-	private static final int GOLD = 0xFFFFD700;
+	private static final int GOLD = 0xFFFFAA00;
+	private static final int GOLD_LIGHT = 0xFFFFE58A;
+	private static final int GOLD_DARK = 0xFF7A3E00;
 	private static final int POINTER = 0xFFF5F7FA;
 	private static final String[] ROMAN = {"", " I", " II", " III", " IV", " V"};
 	/** Extra seconds the finished showcase is held on screen before it closes itself. */
 	private static final double SHOWCASE_HOLD = 1.3;
 	/** The exact value remains on screen briefly after the continuous count finishes. */
 	private static final double COIN_FINAL_HOLD_SECONDS = 1.5;
-	private static final double COIN_POP_SECONDS = 0.42;
-	private static final double COIN_BURST_SECONDS = 0.65;
-	private static final double COIN_SHAKE_SECONDS = 0.50;
-	private static final float COIN_FONT_START_SCALE = 1.4F;
-	private static final float COIN_FONT_END_SCALE = 2.0F;
+	private static final double COIN_POP_SECONDS = 0.55;
+	private static final double COIN_BURST_SECONDS = 0.70;
+	private static final double COIN_SHAKE_SECONDS = 0.42;
+	private static final float COIN_FONT_START_SCALE = 2.2F;
+	private static final float COIN_FONT_END_SCALE = 3.6F;
+	private static final long INGOT_ITEM_THRESHOLD = 50_000_000L;
+	private static final long INGOT_RAIN_THRESHOLD = 25_000_000L;
 
 	private final LootEntry winner;
+	private long itemValue;
 	private final List<LootEntry> others;
 	private final int tier;
 	private final Config config;
 	private final Runnable onReveal;
 	private final Reel reel;
-	private final CoinCounter coinCounter;
+	private CoinCounter coinCounter;
 	private final List<CoinMilestoneEffect> activeCoinMilestones = new ArrayList<>();
 
 	private long startNanos = -1;
@@ -65,6 +71,8 @@ public final class CaseScreen extends Screen {
 	private boolean lidSoundPlayed;
 	private boolean settleSoundPlayed;
 	private long lastCoinValue;
+	private boolean coinCountLocked;
+	private double goldIngotRainStartedAt = -1;
 	private float lastHealth = -1;
 
 	/** A milestone event starts when the displayed value crosses it, not on a timer. */
@@ -85,8 +93,9 @@ public final class CaseScreen extends Screen {
 		this.tier = tier;
 		this.config = config;
 		this.onReveal = onReveal;
+		this.itemValue = ItemValueApi.valueFor(winner);
 		this.reel = new Reel(winner, tier, new Random());
-		this.coinCounter = new CoinCounter(winner.value());
+		this.coinCounter = new CoinCounter(itemValue);
 	}
 
 	private double elapsed() {
@@ -126,7 +135,34 @@ public final class CaseScreen extends Screen {
 	}
 
 	private boolean isMaxWin() {
-		return winner.value() > config.maxWinThreshold;
+		return itemValue > config.maxWinThreshold;
+	}
+
+	private boolean hasGoldIngotRain() {
+		return itemValue > INGOT_ITEM_THRESHOLD;
+	}
+
+	/**
+	 * The price request is asynchronous, so a test case or a very quick drop can be
+	 * constructed before it finishes. Adopt a live price while the count is still at
+	 * zero, then lock the target as soon as the first coin appears. This prevents a
+	 * mid-animation target change without delaying the case opening.
+	 */
+	private void resolveItemValue(double showcaseLocal) {
+		if (coinCountLocked) {
+			return;
+		}
+		long resolvedValue = ItemValueApi.valueFor(winner);
+		if (resolvedValue != itemValue) {
+			itemValue = resolvedValue;
+			coinCounter = new CoinCounter(itemValue);
+			lastCoinValue = 0;
+			activeCoinMilestones.clear();
+			goldIngotRainStartedAt = -1;
+		}
+		if (showcaseLocal > CoinCounter.START_DELAY && coinCounter.valueAt(showcaseLocal) > 0) {
+			coinCountLocked = true;
+		}
 	}
 
 	@Override
@@ -136,7 +172,11 @@ public final class CaseScreen extends Screen {
 
 	@Override
 	public void tick() {
-		if (elapsed() >= settleEnd() + showcaseDuration()) {
+		double time = elapsed();
+		if (time >= settleEnd()) {
+			resolveItemValue(time - settleEnd());
+		}
+		if (time >= settleEnd() + showcaseDuration()) {
 			onClose();
 			return;
 		}
@@ -268,8 +308,9 @@ public final class CaseScreen extends Screen {
 		// Act 4: the showcase. The frozen reel stays behind the dim so the item
 		// zooms out of the winning card it just landed on.
 		if (time >= settleEnd()) {
-			reveal(true);
 			double showcaseLocal = time - settleEnd();
+			resolveItemValue(showcaseLocal);
+			reveal(true);
 			updateCoinMilestones(showcaseLocal);
 			float showcaseT = (float) Math.max(0, Math.min(1, showcaseLocal / config.revealSeconds));
 			drawShowcase(g, showcaseT, showcaseLocal);
@@ -551,10 +592,9 @@ public final class CaseScreen extends Screen {
 
 	/**
 	 * The CS2-style skin showcase: the winning item zooms out of its reel card, pops
-	 * big with a rarity flash, then floats in a glowing halo with expanding rings and
-	 * rising sparkles while the rarity, name and chance fade in underneath. Rarer
-	 * drops get a bigger flash, more rings and more sparkles — the celebration scales
-	 * with the prize.
+	 * big with a rarity flash, then floats over crisp light beams and rising sparkles
+	 * while the rarity, name and chance fade in underneath. There are deliberately no
+	 * expanding circle effects; the celebration uses light, shards and gold instead.
 	 */
 	private void drawShowcase(GuiGraphicsExtractor g, float t01, double showcaseLocal) {
 		boolean maxWin = isMaxWin();
@@ -579,17 +619,25 @@ public final class CaseScreen extends Screen {
 		float itemY = lerp(startY, itemCentreY + bob, clamp01(zoom));
 
 		g.nextStratum();
-		// Dim the frozen reel behind, so the item is the only sharp thing on screen.
-		int dimA = (int) (easeOutCubic(clamp01(t01 / 0.25F)) * 232);
+		// A brighter smoky stage rather than a heavy black overlay. The background
+		// remains visible and the amount is easier to see against it.
+		int dimA = (int) (easeOutCubic(clamp01(t01 / 0.25F)) * 110);
 		g.fill(0, 0, width, height, dimA << 24);
+		g.fill(0, 0, width, height, 0x20FFF0C0);
 		// Rarity ambient bleeding in from the top and bottom edges: the stage tint.
-		int ambient = (int) (easeOutCubic(clamp01(t01 / 0.35F)) * 60);
+		int ambient = (int) (easeOutCubic(clamp01(t01 / 0.35F)) * 48);
 		if (ambient > 0) {
 			g.fillGradient(0, 0, width, height / 3, (ambient << 24) | rgb, 0x00000000);
 			g.fillGradient(0, height - height / 3, width, height, 0x00000000, (ambient << 24) | rgb);
 		}
 		if (maxWin) {
-			drawGoldRain(g, showcaseLocal);
+			drawGoldStreaks(g, showcaseLocal);
+		}
+		if (maxWin && hasGoldIngotRain() && coinCounter.valueAt(showcaseLocal) >= INGOT_RAIN_THRESHOLD) {
+			if (goldIngotRainStartedAt < 0) {
+				goldIngotRainStartedAt = showcaseLocal;
+			}
+			drawIngotRain(g, showcaseLocal - goldIngotRainStartedAt);
 		}
 
 		// The landing flash: rarity-tinted, strongest for the rarest drops.
@@ -617,15 +665,6 @@ public final class CaseScreen extends Screen {
 			float crossH = Math.max(2F, itemPx * 0.09F);
 			crossBeam(g, centre, (int) itemY, crossW, crossH, rgb, crossA, true);
 			crossBeam(g, centre, (int) itemY, crossW * 0.8F, crossH, rgb, crossA, false);
-		}
-
-		// Circular shockwave rings rolling out from the item, one after another.
-		int ringCount = ordinal >= Rarity.LEGENDARY.ordinal() ? 3 : ordinal >= Rarity.RARE.ordinal() ? 2 : 1;
-		for (int k = 0; k < ringCount; k++) {
-			double phase = fract(showcaseLocal * 0.85 + k * (1.0 / ringCount));
-			float r = lerp(itemPx * 0.70F, Math.min(itemPx * 1.55F, width * 0.34F), easeOutCubic((float) phase));
-			int a = (int) ((1 - phase) * 80 * glowP * rarityBoost);
-			ringOutline(g, centre, (int) itemY, r, rgb, a);
 		}
 
 		// Showcase pedestal: a glowing line under the floating item (stays put while it bobs).
@@ -707,14 +746,16 @@ public final class CaseScreen extends Screen {
 				float pop = coinPop(milestoneAge);
 				float growth = (float) coinCounter.progressAt(showcaseLocal);
 				float baseValueScale = lerp(COIN_FONT_START_SCALE, COIN_FONT_END_SCALE, growth);
-				// Keep the milestone pop noticeable without letting the grown font become huge.
-				float valueScale = baseValueScale + (pop - 1.0F) * 0.8F;
+				// The normal growth is bounded; a milestone gets a large but temporary
+				// overshoot, capped so even a billion-coin value stays on screen.
+				float valueScale = Math.min(6.2F, baseValueScale * pop);
+				float fitScale = (width - 24F) / Math.max(1, font.width(amount));
+				valueScale = Math.min(valueScale, Math.max(0.75F, fitScale));
 				// Scale around the middle of the text rather than letting it grow downward.
 				int amountY = valueY + 13 - Math.round((valueScale - COIN_FONT_START_SCALE) * 4.5F);
 				int[] shake = coinShake(milestoneAge, milestone);
 				int amountAlpha = (int) (valueFade * 255);
-				scaled(g, amount, centre + shake[0], amountY + shake[1],
-						valueScale, withAlpha(GOLD, amountAlpha));
+				drawGoldAmount(g, amount, centre + shake[0], amountY + shake[1], valueScale, amountAlpha);
 			}
 		} else {
 			float chanceFade = stageFade(t01, 0.52F);
@@ -746,8 +787,8 @@ public final class CaseScreen extends Screen {
 		}
 	}
 
-	/** Deterministic falling gold streaks; no particle entity or frame-state is needed. */
-	private void drawGoldRain(GuiGraphicsExtractor g, double time) {
+	/** Deterministic falling gold streaks for the ordinary MAX WIN celebration. */
+	private void drawGoldStreaks(GuiGraphicsExtractor g, double time) {
 		float fade = clamp01((float) (time / 0.25));
 		if (fade <= 0) {
 			return;
@@ -775,6 +816,53 @@ public final class CaseScreen extends Screen {
 	}
 
 	/**
+	 * A full-screen rain of actual chunky gold ingots, started by the coin value
+	 * crossing 25M. These are drawn as little beveled bars rather than streaks so
+	 * the special >50M prize has an unmistakable payday effect.
+	 */
+	private void drawIngotRain(GuiGraphicsExtractor g, double time) {
+		float fade = clamp01((float) (time / 0.22));
+		if (fade <= 0) {
+			return;
+		}
+		int count = (int) Math.max(36, Math.min(96, ((long) width * height) / 10_000));
+		for (int i = 0; i < count; i++) {
+			double h1 = hash01(i * 29 + 701);
+			double h2 = hash01(i * 29 + 702);
+			double h3 = hash01(i * 29 + 703);
+			double cycle = fract(h3 + time * (0.20 + h2 * 0.30));
+			int x = (int) (h1 * width + Math.sin(time * 2.1 + i) * 9);
+			x = Math.floorMod(x, Math.max(1, width));
+			int y = (int) (cycle * (height + 80)) - 40;
+			int size = 4 + (int) (h2 * 5);
+			int alpha = (int) (fade * (150 + h3 * 105));
+			drawGoldIngot(g, x, y, size, alpha, i % 2 == 0);
+		}
+	}
+
+	/** A tiny beveled gold bar made from screen-space rectangles. */
+	private static void drawGoldIngot(GuiGraphicsExtractor g, int x, int y, int size, int alpha, boolean tilt) {
+		int w = size * 2;
+		int h = Math.max(4, size);
+		int left = x - w / 2;
+		int top = y - h / 2;
+		int dark = withAlpha(GOLD_DARK, alpha);
+		int gold = withAlpha(GOLD, alpha);
+		int light = withAlpha(GOLD_LIGHT, alpha);
+		// Dark outline and lower lip give the bar depth without a texture dependency.
+		g.fill(left - 1, top + 1, left + w + 1, top + h + 1, dark);
+		g.fill(left + 2, top, left + w - 2, top + 2, light);
+		g.fill(left + 1, top + 2, left + w - 1, top + h - 2, gold);
+		g.fill(left + 3, top + 2, left + w - 3, top + 3, light);
+		g.fill(left + 2, top + h - 2, left + w - 2, top + h, dark);
+		if (tilt) {
+			g.fill(left + 1, top + 3, left + 3, top + h - 3, light);
+		} else {
+			g.fill(left + w - 3, top + 3, left + w - 1, top + h - 3, dark);
+		}
+	}
+
+	/**
 	 * Turn displayed-value crossings into one effect and one ascending note each.
 	 * A slow frame may cross several milestones at once; process all of them instead
 	 * of retaining only the latest one. The value itself remains a pure function of
@@ -796,6 +884,12 @@ public final class CaseScreen extends Screen {
 		}
 	}
 
+	/** Gold text with a dark offset shadow keeps the amount readable over rain and light. */
+	private void drawGoldAmount(GuiGraphicsExtractor g, String text, int centreX, int y, float scale, int alpha) {
+		scaled(g, text, centreX + 2, y + 3, scale, withAlpha(GOLD_DARK, (int) (alpha * 0.85F)));
+		scaled(g, text, centreX, y, scale, withAlpha(GOLD, alpha));
+	}
+
 	/** A short, decaying shake attached to the milestone's pop. */
 	private static int[] coinShake(double age, long milestone) {
 		if (age < 0 || age >= COIN_SHAKE_SECONDS) {
@@ -809,16 +903,18 @@ public final class CaseScreen extends Screen {
 		};
 	}
 
-	/** A short overshoot and settle for the number when each milestone is crossed. */
+	/** A much larger overshoot and settle for the number at each 5M crossing. */
 	private static float coinPop(double milestoneAge) {
 		if (milestoneAge < 0 || milestoneAge >= COIN_POP_SECONDS) {
 			return 1;
 		}
 		float p = (float) (milestoneAge / COIN_POP_SECONDS);
-		return 1 + 0.48F * (float) Math.sin(Math.PI * p) * (1 - 0.2F * p);
+		// A fast punch-in, then a visible settle. This is intentionally much
+		// stronger than the gradual font growth between milestones.
+		return 1 + 1.05F * (float) Math.sin(Math.PI * p) * (1 - 0.15F * p);
 	}
 
-	/** Gold rings, a soft halo and sparks celebrate without pausing the counter. */
+	/** Angular gold shards and a flash celebrate without expanding circles or pausing. */
 	private void drawCoinMilestoneBurst(GuiGraphicsExtractor g, int cx, int cy, double milestoneAge, long milestone) {
 		if (milestoneAge < 0 || milestoneAge > COIN_BURST_SECONDS) {
 			return;
@@ -829,27 +925,30 @@ public final class CaseScreen extends Screen {
 			return;
 		}
 		int rgb = GOLD & 0x00FFFFFF;
-		glowDisc(g, cx, cy, 34 + p * 42, rgb, (int) (55 * fade), 5);
-		ringOutline(g, cx, cy, 24 + p * 92, rgb, (int) (190 * fade));
-		if (p > 0.12) {
-			float q = (p - 0.12F) / 0.88F;
-			ringOutline(g, cx, cy, 18 + q * 70, rgb, (int) (100 * (1 - q)));
+		// A brief, bright star flash makes the text pop feel explosive.
+		int flashAlpha = (int) (150 * fade * fade);
+		if (flashAlpha > 0) {
+			crossBeam(g, cx, cy, 90 + p * 150, 5 + (1 - p) * 8, rgb, flashAlpha, true);
+			crossBeam(g, cx, cy, 70 + p * 120, 4 + (1 - p) * 6, rgb, flashAlpha, false);
 		}
-		for (int i = 0; i < 10; i++) {
+		for (int i = 0; i < 18; i++) {
 			double h1 = hash01(i * 17 + milestone * 31 + 1);
 			double h2 = hash01(i * 17 + milestone * 31 + 2);
 			double h3 = hash01(i * 17 + milestone * 31 + 3);
 			double angle = h1 * Math.PI * 2;
-			double distance = 24 + p * (45 + h2 * 55);
+			double distance = 20 + p * (65 + h2 * 85);
 			int x = cx + (int) (Math.cos(angle) * distance);
-			int y = cy + (int) (Math.sin(angle) * distance * 0.45);
-			int size = 1 + (int) (h3 * 2);
-			int alpha = (int) (fade * 210);
-			g.fill(x, y, x + size, y + size, (alpha << 24) | rgb);
+			int y = cy + (int) (Math.sin(angle) * distance * 0.55);
+			int size = 2 + (int) (h3 * 4);
+			int alpha = (int) (fade * 235);
+			int shardColor = i % 3 == 0 ? GOLD_LIGHT : GOLD;
+			// Rectangular shards, rather than circles, keep the effect sharp and gold.
+			g.fill(x - size / 2, y - 1, x + size / 2, y + 2, withAlpha(shardColor, alpha));
+			g.fill(x - 1, y - size / 2, x + 2, y + size / 2, withAlpha(shardColor, alpha / 2));
 		}
-		// A restrained edge flash adds a screen-wide payday beat without washing out
+		// A screen-wide gold flash gives every 5M a payday beat without washing out
 		// the item or the number in the middle of the showcase.
-		int edgeAlpha = (int) (35 * fade);
+		int edgeAlpha = (int) (55 * fade);
 		if (edgeAlpha > 0) {
 			g.fillGradient(0, 0, width, height / 3, (edgeAlpha << 24) | rgb, 0);
 			g.fillGradient(0, height - height / 3, width, height, 0, (edgeAlpha << 24) | rgb);
@@ -908,25 +1007,6 @@ public final class CaseScreen extends Screen {
 				g.fill(cx - half, cy + (int) inner, cx + half, cy + (int) outer, argb);
 				g.fill(cx - half, cy - (int) outer, cx + half, cy - (int) inner, argb);
 			}
-		}
-	}
-
-	/** A circular shockwave ring: only the rim, drawn as short row segments so it is round. */
-	private void ringOutline(GuiGraphicsExtractor g, int cx, int cy, float radius, int rgb, int alpha) {
-		if (radius < 2 || alpha <= 0) {
-			return;
-		}
-		int step = Math.max(2, Math.round(radius / 60F));
-		int thick = Math.max(1, Math.round(radius / 45F));
-		for (int y = (int) (cy - radius); y < cy + radius; y += step) {
-			double dy = (y + step * 0.5 - cy) / radius;
-			double chord = 1 - dy * dy;
-			if (chord <= 0) {
-				continue;
-			}
-			int half = (int) (radius * Math.sqrt(chord));
-			g.fill(cx - half, y, cx - half + thick, y + step, (alpha << 24) | rgb);
-			g.fill(cx + half - thick, y, cx + half, y + step, (alpha << 24) | rgb);
 		}
 	}
 

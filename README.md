@@ -61,22 +61,30 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   pointer breathes, a rarity-coloured halo pulses behind it and the winning card lifts out of
   the strip in its rarity colour. Nothing is named yet on purpose — the showcase does the reveal.
 - Then the CS2-style **showcase**: the item zooms out of its card with a rarity-tinted flash,
-  floats over a glowing halo with expanding shockwave rings, a pedestal line and rising
-  sparkles, while the rarity, name and drop chance fade in one after another. Rarer drops get a
-  bigger flash, more rings and more sparkles — Legendary and Mythic drops go all-out.
+  floats over a glowing halo with crisp light beams, a pedestal line and rising sparkles,
+  while the rarity, name and drop chance fade in one after another. There are no expanding
+  circle effects. Rarer drops get a bigger flash and more sparkles.
 - Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
-  title and a continuous coin counter. The value starts slowly, accelerates through every
-  intermediate amount, and finishes on the item's exact estimated worth without holding at
-  5M-style stops. Crossing highlighted values such as 5M, 10M, 20M, 30M and 50M briefly pops
-  and shakes the number and adds a gold burst and ascending note; the count keeps rising.
-  The gold amount gradually grows in font size without a progress bar revealing the final worth.
-  The showcase stays open for the whole count and final celebration.
+  title and a continuous coin counter. The value starts at **0**, creeps very slowly through
+  small amounts such as 1,000, then accelerates faster and faster. The counter is capped at
+  six seconds (small values retain the short 3.5-second count), so the animation does not get
+  longer. Every **5,000,000 coins** crossing gives the gold amount a much larger, explosive
+  pop, shake, angular gold shards and an ascending note; the count keeps rising without stops.
+  The amount is larger and gold, grows gradually within a bounded size, and has **no progress
+  bar**. For an item worth **strictly more than 50,000,000 coins**, full-screen gold-ingot rain
+  starts when the displayed amount reaches **25,000,000**. The showcase stays open for the
+  whole count and final celebration.
+- Item coin amounts come from the public, keyless [SkyCofl NEU price feed](https://sky.coflnet.com/api/prices/neu).
+  The feed is fetched asynchronously, cached in `config/slayerrng-prices.json`, and refreshed
+  periodically. If it is unavailable, the editable fallback estimates in `RevenantLoot.java`
+  keep the showcase working offline. Runes, books and shards use their NEU market keys.
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
 - Item icons are original 16×16 pixel-art textures bundled with the mod, drawn to resemble the
   SkyBlock drops. Vanilla items are used only if a texture is missing.
 
 ## Changing it
-- Drops, chances, colours and estimated coin values: `src/main/java/com/slayerrng/loot/RevenantLoot.java`
+- Drops, chances, colours and offline fallback coin values: `src/main/java/com/slayerrng/loot/RevenantLoot.java`
+- Live item-price keys, API caching and fallbacks: `src/main/java/com/slayerrng/loot/ItemValueApi.java`
 - Chat message patterns: `src/main/java/com/slayerrng/detect/ChatParser.java`
 - The case artwork and layout: `src/main/java/com/slayerrng/ui/CaseScreen.java`
 

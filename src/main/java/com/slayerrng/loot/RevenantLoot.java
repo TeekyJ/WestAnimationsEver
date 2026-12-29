@@ -6,10 +6,11 @@ import java.util.List;
  * Revenant Horror drop table (Hypixel SkyBlock Wiki, late 2026).
  * Edit this file if Hypixel changes drops or renames items.
  *
- * <p>The {@code value} column is an editable rough coin-value estimate,
- * used only to decide whether the win is a MAX WIN (see {@code Config.maxWinThreshold})
- * and to drive the coin counter on that showcase. Tune these numbers to whatever
- * the live economy says — they do not affect odds or icons.</p>
+ * <p>The {@code value} column is an editable fallback coin-value estimate. Live
+ * public market prices are loaded by {@link ItemValueApi}; these values are used
+ * only when a price is unavailable (including offline play), to decide whether
+ * the win is a MAX WIN (see {@code Config.maxWinThreshold}) and to drive its coin
+ * counter. They do not affect odds or icons.</p>
  */
 public final class RevenantLoot {
 	private RevenantLoot() {
