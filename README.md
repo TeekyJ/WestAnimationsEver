@@ -35,8 +35,8 @@ Mouse clicks are ignored.
 
 Settings are in `config/slayerrng.properties` (`caseOpenSeconds` = how long the closed case
 sits before it opens, `spinSeconds` = reel length, default 10s, `settleSeconds` = how long the
-stopped reel sits on the winner before the showcase, `revealSeconds` = how long the showcase
-holds on screen, `maxWinThreshold` = coin value above which MAX WIN plays (default 10,000,000),
+stopped reel sits on the winner before the showcase, `revealSeconds` = base showcase duration
+(MAX WIN extends it for the coin stops), `maxWinThreshold` = coin value above which MAX WIN plays (default 10,000,000),
 and `closeOnLowHealth`, which closes the popup if you take damage below 40% health). Restart the
 game after editing. Note: an existing config file keeps its saved values —
 edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle beat.
@@ -65,8 +65,10 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   sparkles, while the rarity, name and drop chance fade in one after another. Rarer drops get a
   bigger flash, more rings and more sparkles — Gold/RNGesus drops go all-out.
 - Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
-  title and a stepped coin counter that rises quickly, pauses at several values, and finishes
-  on the item's worth. The counter uses the same short schedule for small and very large wins.
+  title and a stepped coin counter. It rolls more slowly between round 5M milestones (5M, 10M,
+  15M, ...), holds each value with a pop, gold burst and ascending note, then finishes on the
+  item's exact estimated worth. The showcase stays open long enough for every stop and the final
+  celebration instead of cutting the counter off.
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
 - Item icons are vanilla stand-ins, not the SkyBlock textures.
 
