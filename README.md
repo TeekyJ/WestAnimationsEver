@@ -65,15 +65,18 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   while the rarity, name and drop chance fade in one after another. There are no expanding
   circle effects. Rarer drops get a bigger flash and more sparkles.
 - Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
-  title and a continuous coin counter. The value starts at **0**, creeps very slowly through
-  small amounts such as 1,000, then accelerates faster and faster. The counter is capped at
-  six seconds (small values retain the short 3.5-second count), so the animation does not get
-  longer. Every **5,000,000 coins** crossing gives the gold amount a much larger, explosive
-  pop, shake, angular gold shards and an ascending note; the count keeps rising without stops.
-  The amount is larger and gold, grows gradually within a bounded size, and has **no progress
-  bar**. For an item worth **strictly more than 50,000,000 coins**, full-screen gold-ingot rain
-  starts when the displayed amount reaches **25,000,000**. The showcase stays open for the
-  whole count and final celebration.
+  title and a continuous coin counter. The value starts at **0** and follows these linear ranges:
+  - **0–1,000:** 3 seconds; **1,000–10,000:** 3 seconds; **10,000–100,000:** 3 seconds;
+    **100,000–1M:** 3 seconds.
+  - **1M–10M:** 5 seconds; **10M–100M:** 5 seconds. Above 100M, counting continues at the
+    same coins-per-second rate as the 10M–100M range. If the item ends partway through a
+    range, the counter stops at its exact value.
+  - Every **10,000,000 coins** crossing gives the gold amount a much larger, explosive pop,
+    shake, angular gold shards and a dominant raid-horn sound; the count keeps rising without
+    stops. The amount is larger and gold, grows gradually within a bounded size, and has
+    **no progress bar**. For an item worth **strictly more than 50,000,000 coins**, full-screen
+    gold-ingot rain starts when the displayed amount reaches **25,000,000**. The showcase stays
+    open for the whole count and final celebration.
 - Item coin amounts come from the public, keyless [SkyCofl NEU price feed](https://sky.coflnet.com/api/prices/neu).
   Its flat market snapshot supplies one value per item, not player-specific sell/buy quotes.
   The feed is fetched asynchronously, cached in `config/slayerrng-prices.json`, and refreshed

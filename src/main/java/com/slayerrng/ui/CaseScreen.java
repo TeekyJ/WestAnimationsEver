@@ -863,7 +863,7 @@ public final class CaseScreen extends Screen {
 	}
 
 	/**
-	 * Turn displayed-value crossings into one effect and one ascending note each.
+	 * Turn displayed-value crossings into one effect and one dominant horn each.
 	 * A slow frame may cross several milestones at once; process all of them instead
 	 * of retaining only the latest one. The value itself remains a pure function of
 	 * time, so these events never pause or restart the count.
@@ -879,8 +879,10 @@ public final class CaseScreen extends Screen {
 		for (CoinCounter.Milestone milestone : crossed) {
 			activeCoinMilestones.add(new CoinMilestoneEffect(milestone.value(), showcaseLocal));
 			double millions = Math.max(1.0, (double) milestone.value() / 1_000_000.0);
-			float pitch = (float) Math.min(1.8, 0.85 + Math.log10(millions) * 0.35);
-			play(SoundEvents.NOTE_BLOCK_PLING.value(), pitch, 0.62F);
+			float pitch = (float) Math.min(1.2, 0.8 + Math.log10(millions) * 0.1);
+			// A raid horn gives each 10M a deep, unmistakable payday impact
+			// instead of the quiet, high pling used for ordinary UI feedback.
+			play(SoundEvents.RAID_HORN, pitch, 1.0F);
 		}
 	}
 
@@ -903,7 +905,7 @@ public final class CaseScreen extends Screen {
 		};
 	}
 
-	/** A much larger overshoot and settle for the number at each 5M crossing. */
+	/** A much larger overshoot and settle for the number at each 10M crossing. */
 	private static float coinPop(double milestoneAge) {
 		if (milestoneAge < 0 || milestoneAge >= COIN_POP_SECONDS) {
 			return 1;
@@ -946,7 +948,7 @@ public final class CaseScreen extends Screen {
 			g.fill(x - size / 2, y - 1, x + size / 2, y + 2, withAlpha(shardColor, alpha));
 			g.fill(x - 1, y - size / 2, x + 2, y + size / 2, withAlpha(shardColor, alpha / 2));
 		}
-		// A screen-wide gold flash gives every 5M a payday beat without washing out
+		// A screen-wide gold flash gives every 10M a payday beat without washing out
 		// the item or the number in the middle of the showcase.
 		int edgeAlpha = (int) (55 * fade);
 		if (edgeAlpha > 0) {

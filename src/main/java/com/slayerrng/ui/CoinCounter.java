@@ -6,19 +6,27 @@ import java.util.List;
 /**
  * Time-based coin count for a MAX WIN showcase.
  *
- * <p>The displayed value is always derived from time, rather than advanced by a
- * fixed amount per frame. A high-power curve makes the opening deliberately
- * slow: zero stays at zero for a beat, small values creep upward, and the last
- * part of the count becomes very fast. The whole count remains bounded to a
- * short showcase instead of taking minutes to finish.</p>
+ * <p>Each range has its own linear pace: 0–1K, 1K–10K, 10K–100K and
+ * 100K–1M take three seconds each; 1M–10M and 10M–100M take five seconds
+ * each. Above 100M, the count continues at the same coins-per-second rate as
+ * the 10M–100M range. If the item ends partway through a range, the counter
+ * stops at that exact item value instead of continuing to the range boundary.</p>
  */
 final class CoinCounter {
-	static final double START_DELAY = 0.35;
-	static final long MILESTONE_STEP = 5_000_000L;
-	private static final double ACCELERATION_POWER = 6.0;
+	/** No hidden delay: the requested segment durations include the whole count. */
+	static final double START_DELAY = 0.0;
+	static final long MILESTONE_STEP = 10_000_000L;
+
+	private static final long[] VALUE_BOUNDARIES = {
+			0L, 1_000L, 10_000L, 100_000L, 1_000_000L, 10_000_000L, 100_000_000L
+	};
+	private static final double[] SEGMENT_SECONDS = {3.0, 3.0, 3.0, 3.0, 5.0, 5.0};
+	private static final double HIGH_VALUE_COINS_PER_SECOND =
+			(100_000_000.0 - 10_000_000.0) / SEGMENT_SECONDS[SEGMENT_SECONDS.length - 1];
 
 	private final long target;
 	private final double duration;
+	private final List<Segment> segments;
 	private final List<Milestone> milestones;
 
 	CoinCounter(long target) {
@@ -26,8 +34,9 @@ final class CoinCounter {
 			throw new IllegalArgumentException("Coin value cannot be negative");
 		}
 		this.target = target;
-		this.duration = durationFor(target);
-		this.milestones = createMilestones(target, this.duration);
+		this.segments = createSegments(target);
+		this.duration = durationOf(segments);
+		this.milestones = createMilestones();
 	}
 
 	/** Seconds from the start of the showcase until the exact value is reached. */
@@ -46,12 +55,20 @@ final class CoinCounter {
 		if (time >= endTime()) {
 			return target;
 		}
-		double progress = (time - START_DELAY) / duration;
-		double scaled = target * Math.pow(progress, ACCELERATION_POWER);
-		// timeForValue uses a root; tolerate a few ULPs so evaluating at a
-		// milestone's nominal time does not floor one coin below that milestone.
-		long value = (long) Math.floor(scaled + Math.ulp(scaled) * 4.0);
-		return Math.max(0, Math.min(target - 1, value));
+		double countTime = time - START_DELAY;
+		for (Segment segment : segments) {
+			if (countTime < segment.endTime()) {
+				double progress = (countTime - segment.startTime())
+						/ (segment.endTime() - segment.startTime());
+				double scaled = segment.startValue()
+						+ (segment.endValue() - segment.startValue()) * progress;
+				// Tolerate a few ULPs at segment boundaries so evaluating at a
+				// milestone's nominal time does not floor one coin below it.
+				long value = (long) Math.floor(scaled + Math.ulp(scaled) * 4.0);
+				return Math.max(0, Math.min(target - 1, value));
+			}
+		}
+		return Math.max(0, target - 1);
 	}
 
 	/** Continuous 0..1 time progress used for the coin amount's gradual font growth. */
@@ -70,8 +87,8 @@ final class CoinCounter {
 	}
 
 	/**
-	 * Every 5M milestone crossed between two displayed values, in ascending order,
-	 * followed by the exact final value when it is not already a 5M milestone.
+	 * Every 10M milestone crossed between two displayed values, in ascending order,
+	 * followed by the exact final value when it is not already a 10M milestone.
 	 *
 	 * <p>This is intentionally based on values rather than wall-clock timestamps:
 	 * a slow frame can jump over several milestones, and none of those events may
@@ -91,51 +108,95 @@ final class CoinCounter {
 		return List.copyOf(crossed);
 	}
 
-	/** A milestone value and its nominal showcase time on the accelerating curve. */
+	/** A milestone value and its nominal showcase time on the piecewise timeline. */
 	record Milestone(long value, double time) {
 	}
 
-	private static List<Milestone> createMilestones(long target, double duration) {
+	private List<Milestone> createMilestones() {
 		if (target == 0) {
 			return List.of();
 		}
 		List<Milestone> result = new ArrayList<>();
 		for (long value = MILESTONE_STEP; value < target; ) {
-			result.add(new Milestone(value, timeForValue(target, value, duration)));
+			result.add(new Milestone(value, timeForValue(value)));
 			if (value > Long.MAX_VALUE - MILESTONE_STEP) {
 				break;
 			}
 			value += MILESTONE_STEP;
 		}
-		// The final value gets its own celebration even when it is not a multiple
-		// of 5M (and even when it is, so the exact target always lands with a pop).
+		// Keep the exact-target celebration, including when the target itself is
+		// a multiple of 10M; the loop above deliberately excludes that boundary.
 		if (result.isEmpty() || result.get(result.size() - 1).value() != target) {
-			result.add(new Milestone(target, START_DELAY + duration));
+			result.add(new Milestone(target, endTime()));
 		}
 		return List.copyOf(result);
 	}
 
-	private static double timeForValue(long target, long value, double duration) {
+	private double timeForValue(long value) {
 		if (value <= 0) {
 			return START_DELAY;
 		}
 		if (value >= target) {
-			return START_DELAY + duration;
+			return endTime();
 		}
-		double progress = Math.pow((double) value / (double) target, 1.0 / ACCELERATION_POWER);
-		return START_DELAY + duration * progress;
+		for (Segment segment : segments) {
+			if (value <= segment.endValue()) {
+				double progress = (double) (value - segment.startValue())
+						/ (double) (segment.endValue() - segment.startValue());
+				return START_DELAY + segment.startTime()
+						+ (segment.endTime() - segment.startTime()) * progress;
+			}
+		}
+		return endTime();
 	}
 
 	/**
-	 * Keep the count snappy and never longer than the previous small-value count.
-	 * Larger values may use a little more time, but the whole counter stays below
-	 * six seconds; the acceleration, rather than a long hold, creates the drama.
+	 * Build the timeline up to the item's target. Segment times are relative to
+	 * the start of the count; the final segment is clipped to the exact target.
 	 */
-	static double durationFor(long target) {
-		if (target <= 1_000_000L) {
-			return 3.5;
+	private static List<Segment> createSegments(long target) {
+		if (target <= 0) {
+			return List.of();
 		}
-		double millions = (double) target / 1_000_000.0;
-		return Math.max(4.0, Math.min(6.0, 3.5 + 0.75 * Math.log10(millions)));
+		List<Segment> result = new ArrayList<>();
+		double startTime = 0.0;
+		for (int i = 0; i < SEGMENT_SECONDS.length; i++) {
+			long startValue = VALUE_BOUNDARIES[i];
+			long endValue = VALUE_BOUNDARIES[i + 1];
+			if (target <= startValue) {
+				break;
+			}
+			long segmentEnd = Math.min(target, endValue);
+			double fraction = (double) (segmentEnd - startValue) / (double) (endValue - startValue);
+			double endTime = startTime + SEGMENT_SECONDS[i] * fraction;
+			result.add(new Segment(startValue, segmentEnd, startTime, endTime));
+			startTime = endTime;
+			if (target <= endValue) {
+				break;
+			}
+		}
+
+		long highValueStart = VALUE_BOUNDARIES[VALUE_BOUNDARIES.length - 1];
+		if (target > highValueStart) {
+			double endTime = startTime + (double) (target - highValueStart) / HIGH_VALUE_COINS_PER_SECOND;
+			result.add(new Segment(highValueStart, target, startTime, endTime));
+		}
+		return List.copyOf(result);
+	}
+
+	private static double durationOf(List<Segment> segments) {
+		return segments.isEmpty() ? 0.0 : segments.get(segments.size() - 1).endTime();
+	}
+
+	/** Total count duration for a target, including a clipped final segment. */
+	static double durationFor(long target) {
+		if (target < 0) {
+			throw new IllegalArgumentException("Coin value cannot be negative");
+		}
+		return durationOf(createSegments(target));
+	}
+
+	/** One linear portion of the counter's value-versus-time timeline. */
+	private record Segment(long startValue, long endValue, double startTime, double endTime) {
 	}
 }
