@@ -104,7 +104,7 @@ final class Icons {
 			case "undead_catalyst" -> stack(Items.FERMENTED_SPIDER_EYE, false);
 			case "revenant_catalyst" -> stack(Items.MAGMA_CREAM, true);
 			case "revenant_shard" -> stack(Items.PRISMARINE_SHARD, false);
-			case "pestilence_rune" -> stack(Items.GREEN_DYE, false);
+			case "pestilence_rune" -> stack(Items.EMERALD, false);
 			case "smite_vi" -> stack(Items.ENCHANTED_BOOK, false);
 			case "beheaded_horror" -> stack(Items.ZOMBIE_HEAD, false);
 			case "paragon_shard" -> stack(Items.ECHO_SHARD, true);
@@ -114,7 +114,7 @@ final class Icons {
 			case "shredded_sinew" -> stack(Items.STRING, true);
 			case "severed_hand" -> stack(Items.BONE, true);
 			case "warden_heart" -> stack(Items.HEART_OF_THE_SEA, true);
-			case "matcha_dye" -> stack(Items.LIME_DYE, true);
+			case "matcha_dye" -> stack(Items.SLIME_BALL, true);
 			case "zombie_head" -> stack(Items.ZOMBIE_HEAD, true);
 			default -> stack(Items.NETHER_STAR, false);
 		};
