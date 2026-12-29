@@ -14,13 +14,28 @@ import java.util.Random;
  * so an item with a 1% drop rate shows up on the reel about as rarely as it drops.
  * The one forced card is the winner itself (inserted at {@link #WINNER_INDEX}); every
  * other card, including the ones right next to the winner, is an honest weighted roll.</p>
+ *
+ * <p>The motion is a hand-tuned CS2-style curve (see {@link #CURVE_X}): a blistering
+ * launch, a long steady deceleration through readable cards, then an extended crawl
+ * over the last few cards so the winning card visibly creeps into the centre pointer
+ * and settles there. It is a monotone cubic (PCHIP), so the reel never moves backwards
+ * or jumps speed; it only ever slows down.</p>
  */
 public final class Reel {
-	public static final int WINNER_INDEX = 55;
+	public static final int WINNER_INDEX = 80;
 	private static final int LENGTH = WINNER_INDEX + 12;
 	private static final double START = 5.5;
-	/** Higher = faster start and a longer, slower crawl at the end. */
-	private static final double EASE_POWER = 3.4;
+
+	/**
+	 * Motion curve control points: fraction of spin time -> fraction of travel.
+	 * Roughly the first fifth of the time covers almost half the cards (the blur),
+	 * the middle brakes steadily, and the last ~30% of the time is spent on the
+	 * final few cards creeping into place — that crawl is where the anticipation lives.
+	 */
+	private static final double[] CURVE_X = {0.00, 0.05, 0.15, 0.30, 0.50, 0.70, 0.85, 0.93, 1.00};
+	private static final double[] CURVE_Y = {0.00, 0.22, 0.45, 0.65, 0.82, 0.93, 0.980, 0.995, 1.00};
+	/** PCHIP derivatives at the control points, computed once. */
+	private static final double[] CURVE_M = derivatives(CURVE_X, CURVE_Y);
 
 	public final List<LootEntry> cards = new ArrayList<>(LENGTH);
 	private final double end;
@@ -44,8 +59,10 @@ public final class Reel {
 		}
 		cards.set(WINNER_INDEX, winner);
 
-		// Stop somewhere inside the winner card, like CS2.
-		double jitter = (random.nextDouble() - 0.5) * 0.86;
+		// Land dead centre on the winner card — never near its beginning or end edge.
+		// The tiny ±0.12 card jitter is only there so repeated openings don't stop on
+		// the exact same pixel; the pointer always ends inside the middle of the card.
+		double jitter = (random.nextDouble() - 0.5) * 0.24;
 		end = WINNER_INDEX + 0.5 + jitter;
 	}
 
@@ -66,7 +83,94 @@ public final class Reel {
 
 	/** @param progress 0 (start) to 1 (stopped). @return the position under the centre pointer */
 	public double position(double progress) {
-		double p = Math.max(0, Math.min(1, progress));
-		return START + (end - START) * (1 - Math.pow(1 - p, EASE_POWER));
+		return START + (end - START) * curve(clamp01(progress));
+	}
+
+	/**
+	 * How fast the reel is moving at this point of the spin, in cards per second.
+	 * Used to shape the tick sounds: silent during the opening blur, then ticking
+	 * slower, deeper and louder as the reel brakes towards the stop.
+	 */
+	public double speedCardsPerSecond(double progress, double spinSeconds) {
+		if (spinSeconds <= 0) {
+			return 0;
+		}
+		return Math.max(0, derivative(clamp01(progress)) * (end - START) / spinSeconds);
+	}
+
+	// ---------------------------------------------------------------- motion curve (PCHIP)
+
+	private static double clamp01(double v) {
+		return Math.max(0, Math.min(1, v));
+	}
+
+	private static int segment(double p) {
+		for (int i = 0; i < CURVE_X.length - 1; i++) {
+			if (p <= CURVE_X[i + 1] || i == CURVE_X.length - 2) {
+				return i;
+			}
+		}
+		return CURVE_X.length - 2;
+	}
+
+	private static double curve(double p) {
+		int i = segment(p);
+		double h = CURVE_X[i + 1] - CURVE_X[i];
+		double t = (p - CURVE_X[i]) / h;
+		double t2 = t * t;
+		double t3 = t2 * t;
+		double h00 = 2 * t3 - 3 * t2 + 1;
+		double h10 = t3 - 2 * t2 + t;
+		double h01 = -2 * t3 + 3 * t2;
+		double h11 = t3 - t2;
+		return h00 * CURVE_Y[i] + h10 * h * CURVE_M[i] + h01 * CURVE_Y[i + 1] + h11 * h * CURVE_M[i + 1];
+	}
+
+	/** d(curve)/d(progress) — a speed multiplier relative to the reel's average speed. */
+	private static double derivative(double p) {
+		int i = segment(p);
+		double h = CURVE_X[i + 1] - CURVE_X[i];
+		double t = (p - CURVE_X[i]) / h;
+		double dh00 = 6 * t * t - 6 * t;
+		double dh10 = 3 * t * t - 4 * t + 1;
+		double dh01 = -6 * t * t + 6 * t;
+		double dh11 = 3 * t * t - 2 * t;
+		return (dh00 * CURVE_Y[i] + dh10 * h * CURVE_M[i]
+				+ dh01 * CURVE_Y[i + 1] + dh11 * h * CURVE_M[i + 1]) / h;
+	}
+
+	/** Fritsch-Carlson monotone cubic derivatives (PCHIP): smooth, and never overshoots a segment. */
+	private static double[] derivatives(double[] x, double[] y) {
+		int n = x.length;
+		double[] h = new double[n - 1];
+		double[] delta = new double[n - 1];
+		for (int i = 0; i < n - 1; i++) {
+			h[i] = x[i + 1] - x[i];
+			delta[i] = (y[i + 1] - y[i]) / h[i];
+		}
+		double[] m = new double[n];
+		for (int i = 1; i < n - 1; i++) {
+			if (delta[i - 1] * delta[i] <= 0) {
+				m[i] = 0;
+			} else {
+				double w1 = 2 * h[i] + h[i - 1];
+				double w2 = h[i] + 2 * h[i - 1];
+				m[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i]);
+			}
+		}
+		m[0] = endpointDerivative(h[0], h[1], delta[0], delta[1]);
+		m[n - 1] = endpointDerivative(h[n - 2], h[n - 3], delta[n - 2], delta[n - 3]);
+		return m;
+	}
+
+	private static double endpointDerivative(double h0, double h1, double delta0, double delta1) {
+		double d = ((2 * h0 + h1) * delta0 - h0 * delta1) / (h0 + h1);
+		if (d * delta0 <= 0) {
+			return 0;
+		}
+		if (delta0 * delta1 < 0 && Math.abs(d) > Math.abs(3 * delta0)) {
+			return 3 * delta0;
+		}
+		return d;
 	}
 }

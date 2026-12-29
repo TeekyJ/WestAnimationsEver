@@ -20,7 +20,7 @@ public final class Config {
 	public boolean closeOnLowHealth = true;
 	/** How long the closed case sits there before the lid lifts and the reel starts. */
 	public double caseOpenSeconds = 1.8;
-	public double spinSeconds = 5.8;
+	public double spinSeconds = 8.0;
 	public double revealSeconds = 1.8;
 	/** How long to wait after "quest complete" for the loot messages. */
 	public long lootDelayMs = 900;
@@ -44,8 +44,9 @@ public final class Config {
 		c.sounds = bool(p, "sounds", c.sounds);
 		c.closeOnLowHealth = bool(p, "closeOnLowHealth", c.closeOnLowHealth);
 		c.caseOpenSeconds = number(p, "caseOpenSeconds", c.caseOpenSeconds, 1.2, 3.0);
-		// Clamped so the whole animation (case + spin + reveal) stays reasonably short.
-		c.spinSeconds = number(p, "spinSeconds", c.spinSeconds, 3, 6);
+		// The opening is rare (not every kill), so a long, drawn-out spin is fine.
+		// Note an existing config file keeps its saved value — edit spinSeconds there to change it.
+		c.spinSeconds = number(p, "spinSeconds", c.spinSeconds, 4, 10);
 		c.revealSeconds = number(p, "revealSeconds", c.revealSeconds, 1, 1.9);
 		c.lootDelayMs = (long) number(p, "lootDelayMs", c.lootDelayMs, 200, 3000);
 		c.save();
