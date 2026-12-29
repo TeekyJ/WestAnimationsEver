@@ -43,6 +43,7 @@ public final class CaseScreen extends Screen {
 	private long startNanos = -1;
 	private double skipped;
 	private int lastCard = -1;
+	private double lastTickAt = -1;
 	private boolean revealed;
 	private boolean lidSoundPlayed;
 	private float lastHealth = -1;
@@ -147,6 +148,27 @@ public final class CaseScreen extends Screen {
 		onReveal.run();
 	}
 
+	/**
+	 * The ratchet tick as each card passes the pointer. Silent during the opening
+	 * blur (above 20 cards/sec it would just be noise); as the reel brakes, the
+	 * ticks space out, drop in pitch and get louder — the slowing tick-tick-tick
+	 * is what builds the anticipation at the end.
+	 */
+	private void tickSound(double progress, double time) {
+		if (!config.sounds || time - lastTickAt < 0.045) {
+			return;
+		}
+		double speed = reel.speedCardsPerSecond(progress, config.spinSeconds);
+		if (speed > 20) {
+			return;
+		}
+		lastTickAt = time;
+		float capped = (float) Math.min(20, speed);
+		float pitch = 0.78F + capped * 0.035F;
+		float volume = 0.48F - capped / 20F * 0.30F;
+		play(SoundEvents.UI_BUTTON_CLICK.value(), pitch, volume);
+	}
+
 	private void play(SoundEvent sound, float pitch, float volume) {
 		if (config.sounds) {
 			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume));
@@ -183,7 +205,7 @@ public final class CaseScreen extends Screen {
 		int middle = (int) Math.floor(reel.position(progress));
 		if (middle != lastCard) {
 			if (lastCard >= 0 && time < spinEnd()) {
-				play(SoundEvents.UI_BUTTON_CLICK.value(), 1.8F, 0.3F);
+				tickSound(progress, time);
 			}
 			lastCard = middle;
 		}

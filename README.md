@@ -34,8 +34,10 @@ While the case is up: **Enter** opens the case instantly / skips the spin, **Esc
 Mouse clicks are ignored.
 
 Settings are in `config/slayerrng.properties` (`caseOpenSeconds` = how long the closed case
-sits before it opens, `spinSeconds`, `revealSeconds`, and `closeOnLowHealth`, which closes
-the popup if you take damage below 40% health). Restart the game after editing.
+sits before it opens, `spinSeconds` = reel length, default 8s, `revealSeconds`, and
+`closeOnLowHealth`, which closes the popup if you take damage below 40% health). Restart
+the game after editing. Note: an existing config file keeps its saved `spinSeconds` —
+edit it there (e.g. `spinSeconds=8.0`) to get the new longer spin.
 
 ## How it behaves
 - Like CS2, the whole screen is the animation: the world behind it is blurred (the vanilla
@@ -48,6 +50,10 @@ the popup if you take damage below 40% health). Restart the game after editing.
 - The other cards on the reel are sampled with each item's **real drop chance** at that tier,
   so a 1% item appears about as often as a 1% item should, and commons dominate like they do
   in the actual drop table. (Revenant Flesh is a guaranteed drop, so it fills most of the reel.)
+- The reel launches like CS2 — a fast blur, then a long deceleration, then a slow crawl over
+  the last few cards before it settles dead-centre on the winner (never at the edge of the
+  card). The tick sounds space out, deepen and get louder as it slows. The spin is drawn out
+  on purpose (8s by default) because it will only play rarely, not on every kill.
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
 - Item icons are vanilla stand-ins, not the SkyBlock textures.
 
