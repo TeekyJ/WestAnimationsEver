@@ -25,9 +25,10 @@ import java.util.concurrent.CompletionException;
  *
  * <p>SkyCofl's public {@code /api/prices/neu} feed contains both Bazaar and
  * auction-market values and uses NEU's market keys for runes, books and shards.
- * The response is fetched off the render thread and cached in the mod config
- * directory. If the feed is unavailable, the editable estimates in
- * {@link RevenantLoot} remain available so an offline game still works.</p>
+ * Its flat response supplies one market-snapshot value per item; no player-scoped
+ * sell/buy quote is used. The response is fetched off the render thread and cached
+ * in the mod config directory. If the feed is unavailable, the editable estimates
+ * in {@link RevenantLoot} remain available so an offline game still works.</p>
  */
 public final class ItemValueApi {
 	public static final String PRICES_URL = "https://sky.coflnet.com/api/prices/neu";

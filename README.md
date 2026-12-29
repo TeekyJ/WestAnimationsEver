@@ -75,6 +75,7 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   starts when the displayed amount reaches **25,000,000**. The showcase stays open for the
   whole count and final celebration.
 - Item coin amounts come from the public, keyless [SkyCofl NEU price feed](https://sky.coflnet.com/api/prices/neu).
+  Its flat market snapshot supplies one value per item, not player-specific sell/buy quotes.
   The feed is fetched asynchronously, cached in `config/slayerrng-prices.json`, and refreshed
   periodically. If it is unavailable, the editable fallback estimates in `RevenantLoot.java`
   keep the showcase working offline. Runes, books and shards use their NEU market keys.
