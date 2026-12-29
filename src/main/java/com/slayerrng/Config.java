@@ -18,6 +18,8 @@ public final class Config {
 	public boolean sounds = true;
 	/** Close the popup if you take damage and drop below 40% health. */
 	public boolean closeOnLowHealth = true;
+	/** How long the closed case sits there before the lid lifts and the reel starts. */
+	public double caseOpenSeconds = 1.8;
 	public double spinSeconds = 5.8;
 	public double revealSeconds = 1.8;
 	/** How long to wait after "quest complete" for the loot messages. */
@@ -41,7 +43,8 @@ public final class Config {
 		c.hideSpoilers = bool(p, "hideSpoilers", c.hideSpoilers);
 		c.sounds = bool(p, "sounds", c.sounds);
 		c.closeOnLowHealth = bool(p, "closeOnLowHealth", c.closeOnLowHealth);
-		// Clamped so the whole animation always stays under 8 seconds.
+		c.caseOpenSeconds = number(p, "caseOpenSeconds", c.caseOpenSeconds, 1.2, 3.0);
+		// Clamped so the whole animation (case + spin + reveal) stays reasonably short.
 		c.spinSeconds = number(p, "spinSeconds", c.spinSeconds, 3, 6);
 		c.revealSeconds = number(p, "revealSeconds", c.revealSeconds, 1, 1.9);
 		c.lootDelayMs = (long) number(p, "lootDelayMs", c.lootDelayMs, 200, 3000);
@@ -55,6 +58,7 @@ public final class Config {
 		p.setProperty("hideSpoilers", Boolean.toString(hideSpoilers));
 		p.setProperty("sounds", Boolean.toString(sounds));
 		p.setProperty("closeOnLowHealth", Boolean.toString(closeOnLowHealth));
+		p.setProperty("caseOpenSeconds", Double.toString(caseOpenSeconds));
 		p.setProperty("spinSeconds", Double.toString(spinSeconds));
 		p.setProperty("revealSeconds", Double.toString(revealSeconds));
 		p.setProperty("lootDelayMs", Long.toString(lootDelayMs));

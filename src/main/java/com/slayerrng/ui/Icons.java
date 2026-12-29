@@ -43,6 +43,11 @@ final class Icons {
 		};
 	}
 
+	/** The zombie face stamped on the Revenant case lid/body. */
+	static ItemStack zombieHead() {
+		return stack(Items.ZOMBIE_HEAD, true);
+	}
+
 	private static ItemStack stack(Item item, boolean glint) {
 		ItemStack stack = new ItemStack(item);
 		if (glint) {
