@@ -36,7 +36,7 @@ Mouse clicks are ignored.
 Settings are in `config/slayerrng.properties` (`caseOpenSeconds` = how long the closed case
 sits before it opens, `spinSeconds` = reel length, default 10s, `settleSeconds` = how long the
 stopped reel sits on the winner before the showcase, `revealSeconds` = base showcase duration
-(MAX WIN extends it for the coin stops), `maxWinThreshold` = coin value above which MAX WIN plays (default 10,000,000),
+(MAX WIN extends it for the continuous coin count), `maxWinThreshold` = coin value above which MAX WIN plays (default 10,000,000),
 and `closeOnLowHealth`, which closes the popup if you take damage below 40% health). Restart the
 game after editing. Note: an existing config file keeps its saved values —
 edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle beat.
@@ -63,14 +63,16 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
 - Then the CS2-style **showcase**: the item zooms out of its card with a rarity-tinted flash,
   floats over a glowing halo with expanding shockwave rings, a pedestal line and rising
   sparkles, while the rarity, name and drop chance fade in one after another. Rarer drops get a
-  bigger flash, more rings and more sparkles — Gold/RNGesus drops go all-out.
+  bigger flash, more rings and more sparkles — Legendary and Mythic drops go all-out.
 - Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
-  title and a stepped coin counter. It rolls more slowly between round 5M milestones (5M, 10M,
-  15M, ...), holds each value with a pop, gold burst and ascending note, then finishes on the
-  item's exact estimated worth. The showcase stays open long enough for every stop and the final
-  celebration instead of cutting the counter off.
+  title and a continuous coin counter. The value starts slowly, accelerates through every
+  intermediate amount, and finishes on the item's exact estimated worth without holding at
+  5M-style stops. Crossing highlighted values such as 5M, 10M, 20M, 30M and 50M briefly pops
+  and shakes the number and adds a gold burst and ascending note; the count keeps rising.
+  The showcase stays open for the whole count and final celebration.
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
-- Item icons are vanilla stand-ins, not the SkyBlock textures.
+- Item icons are original 16×16 pixel-art textures bundled with the mod, drawn to resemble the
+  SkyBlock drops. Vanilla items are used only if a texture is missing.
 
 ## Changing it
 - Drops, chances, colours and estimated coin values: `src/main/java/com/slayerrng/loot/RevenantLoot.java`
