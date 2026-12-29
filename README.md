@@ -72,7 +72,7 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
     same coins-per-second rate as the 10M–100M range. If the item ends partway through a
     range, the counter stops at its exact value.
   - Every **10,000,000 coins** crossing gives the gold amount a much larger, explosive pop,
-    shake, angular gold shards and a dominant raid-horn sound; the count keeps rising without
+    shake, angular gold shards and a layered challenge fanfare; the count keeps rising without
     stops. The amount is larger and gold, grows gradually within a bounded size, and has
     **no progress bar**. For an item worth **strictly more than 50,000,000 coins**, full-screen
     gold-ingot rain starts when the displayed amount reaches **25,000,000**. The showcase stays

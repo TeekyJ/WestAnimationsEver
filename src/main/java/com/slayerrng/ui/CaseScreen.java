@@ -863,7 +863,7 @@ public final class CaseScreen extends Screen {
 	}
 
 	/**
-	 * Turn displayed-value crossings into one effect and one dominant horn each.
+	 * Turn displayed-value crossings into one effect and one dominant fanfare each.
 	 * A slow frame may cross several milestones at once; process all of them instead
 	 * of retaining only the latest one. The value itself remains a pure function of
 	 * time, so these events never pause or restart the count.
@@ -880,9 +880,10 @@ public final class CaseScreen extends Screen {
 			activeCoinMilestones.add(new CoinMilestoneEffect(milestone.value(), showcaseLocal));
 			double millions = Math.max(1.0, (double) milestone.value() / 1_000_000.0);
 			float pitch = (float) Math.min(1.2, 0.8 + Math.log10(millions) * 0.1);
-			// A raid horn gives each 10M a deep, unmistakable payday impact
-			// instead of the quiet, high pling used for ordinary UI feedback.
-			play(SoundEvents.RAID_HORN, pitch, 1.0F);
+			// Layer a deep challenge fanfare with the level-up arpeggio. This gives
+			// each 10M a big payday impact instead of the quiet, high pling.
+			play(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, pitch * 0.85F, 1.0F);
+			play(SoundEvents.PLAYER_LEVELUP, pitch, 0.9F);
 		}
 	}
 
