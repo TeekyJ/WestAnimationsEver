@@ -1,0 +1,81 @@
+package com.slayerrng;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+/** Stored in config/slayerrng.properties */
+public final class Config {
+	public boolean enabled = true;
+	/** Hold drop messages back until the case lands. */
+	public boolean hideSpoilers = true;
+	public boolean sounds = true;
+	/** Close the popup if you take damage and drop below 40% health. */
+	public boolean closeOnLowHealth = true;
+	public double spinSeconds = 5.8;
+	public double revealSeconds = 1.8;
+	/** How long to wait after "quest complete" for the loot messages. */
+	public long lootDelayMs = 900;
+
+	private static Path file() {
+		return FabricLoader.getInstance().getConfigDir().resolve("slayerrng.properties");
+	}
+
+	public static Config load() {
+		Config c = new Config();
+		Properties p = new Properties();
+		if (Files.exists(file())) {
+			try (Reader in = Files.newBufferedReader(file(), StandardCharsets.UTF_8)) {
+				p.load(in);
+			} catch (IOException | IllegalArgumentException e) {
+				SlayerRngClient.LOGGER.warn("Could not read config, using defaults", e);
+			}
+		}
+		c.enabled = bool(p, "enabled", c.enabled);
+		c.hideSpoilers = bool(p, "hideSpoilers", c.hideSpoilers);
+		c.sounds = bool(p, "sounds", c.sounds);
+		c.closeOnLowHealth = bool(p, "closeOnLowHealth", c.closeOnLowHealth);
+		// Clamped so the whole animation always stays under 8 seconds.
+		c.spinSeconds = number(p, "spinSeconds", c.spinSeconds, 3, 6);
+		c.revealSeconds = number(p, "revealSeconds", c.revealSeconds, 1, 1.9);
+		c.lootDelayMs = (long) number(p, "lootDelayMs", c.lootDelayMs, 200, 3000);
+		c.save();
+		return c;
+	}
+
+	public void save() {
+		Properties p = new Properties();
+		p.setProperty("enabled", Boolean.toString(enabled));
+		p.setProperty("hideSpoilers", Boolean.toString(hideSpoilers));
+		p.setProperty("sounds", Boolean.toString(sounds));
+		p.setProperty("closeOnLowHealth", Boolean.toString(closeOnLowHealth));
+		p.setProperty("spinSeconds", Double.toString(spinSeconds));
+		p.setProperty("revealSeconds", Double.toString(revealSeconds));
+		p.setProperty("lootDelayMs", Long.toString(lootDelayMs));
+		try (Writer out = Files.newBufferedWriter(file(), StandardCharsets.UTF_8)) {
+			p.store(out, "Slayer RNG settings");
+		} catch (IOException e) {
+			SlayerRngClient.LOGGER.warn("Could not save config", e);
+		}
+	}
+
+	private static boolean bool(Properties p, String key, boolean fallback) {
+		String v = p.getProperty(key);
+		return v == null ? fallback : Boolean.parseBoolean(v.trim());
+	}
+
+	private static double number(Properties p, String key, double fallback, double min, double max) {
+		try {
+			double v = Double.parseDouble(p.getProperty(key, Double.toString(fallback)).trim());
+			return Double.isNaN(v) ? fallback : Math.max(min, Math.min(max, v));
+		} catch (NumberFormatException e) {
+			return fallback;
+		}
+	}
+}
