@@ -19,19 +19,25 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * The CS2-style case opening. Three acts, all fullscreen over the vanilla blurred
+ * The CS2-style case opening. Four acts, all fullscreen over the vanilla blurred
  * background (like CS2: the world behind is blurred, the animation is sharp):
  * <ol>
  *   <li><b>Case</b> — a Revenant case with a zombie face sits closed, shakes with
  *       anticipation, then the lid lifts with a golden glow. Your loot is still hidden.</li>
- *   <li><b>Spin</b> — the odds-true reel races across the whole screen.</li>
- *   <li><b>Reveal</b> — the winning item pops in big over a glowing dim.</li>
+ *   <li><b>Spin</b> — the odds-true reel races across the whole screen, braking
+ *       through a long incremental crawl before it glides to a stop.</li>
+ *   <li><b>Settle</b> — the stopped reel sits on the winner for a beat, glowing,
+ *       so you can see what you got before the showcase.</li>
+ *   <li><b>Showcase</b> — the winning item zooms in big and floats in a rarity glow
+ *       with rings, sparkles and a flash, like the CS2 skin showcase.</li>
  * </ol>
  * It is a real Screen, so you cannot walk or look around while it is up.
  */
 public final class CaseScreen extends Screen {
 	private static final int GOLD = 0xFFFFD700;
 	private static final String[] ROMAN = {"", " I", " II", " III", " IV", " V"};
+	/** Extra seconds the finished showcase is held on screen before it closes itself. */
+	private static final double SHOWCASE_HOLD = 1.3;
 
 	private final LootEntry winner;
 	private final List<LootEntry> others;
@@ -46,6 +52,7 @@ public final class CaseScreen extends Screen {
 	private double lastTickAt = -1;
 	private boolean revealed;
 	private boolean lidSoundPlayed;
+	private boolean settleSoundPlayed;
 	private float lastHealth = -1;
 
 	// Reel geometry, recomputed every frame from the window size so the strip
@@ -77,9 +84,14 @@ public final class CaseScreen extends Screen {
 		return config.caseOpenSeconds;
 	}
 
-	/** When the reel stops (start of the reveal). */
+	/** When the reel stops (start of the settle beat). */
 	private double spinEnd() {
 		return config.caseOpenSeconds + config.spinSeconds;
+	}
+
+	/** When the showcase starts (end of the settle beat). */
+	private double settleEnd() {
+		return spinEnd() + config.settleSeconds;
 	}
 
 	private String bossLabel() {
@@ -94,7 +106,7 @@ public final class CaseScreen extends Screen {
 
 	@Override
 	public void tick() {
-		if (elapsed() >= spinEnd() + config.revealSeconds) {
+		if (elapsed() >= settleEnd() + config.revealSeconds + SHOWCASE_HOLD) {
 			onClose();
 			return;
 		}
@@ -110,15 +122,18 @@ public final class CaseScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		// Enter opens the case instantly, then skips the spin. Esc closes.
+		// Enter opens the case instantly, then skips straight to the showcase, then dismisses it.
+		// Esc closes the popup at any point.
 		// Mouse clicks are ignored on purpose, because you are usually still
 		// clicking when the boss dies.
 		if (event.key() == 257 || event.key() == 335) {
 			double now = elapsed();
-			if (now < caseEnd()) {
-				skipped += caseEnd() - now;
-			} else if (now < spinEnd()) {
-				skipped += spinEnd() - now;
+			if (now < settleEnd()) {
+				// Skip the case intro, the spin and the settle beat in one go.
+				skipped += settleEnd() - now;
+			} else {
+				// The showcase is up: Enter dismisses it.
+				onClose();
 			}
 			return true;
 		}
@@ -197,10 +212,12 @@ public final class CaseScreen extends Screen {
 			return;
 		}
 
-		// Act 2: the reel.
+		// Act 2: the reel, then Act 3: the settle beat on the stopped reel.
 		double spinLocal = time - caseEnd();
 		double progress = Math.max(0, Math.min(1, spinLocal / config.spinSeconds));
-		drawSpin(g, progress, spinLocal);
+		boolean settled = time >= spinEnd();
+		double settleLocal = settled ? time - spinEnd() : 0;
+		drawSpin(g, progress, spinLocal, settled, settleLocal, time >= settleEnd());
 
 		int middle = (int) Math.floor(reel.position(progress));
 		if (middle != lastCard) {
@@ -210,10 +227,19 @@ public final class CaseScreen extends Screen {
 			lastCard = middle;
 		}
 
-		// Act 3: the reveal.
-		if (time >= spinEnd()) {
+		// The reel has landed: one deep thunk, then the winner glows under the pointer.
+		if (settled && !settleSoundPlayed) {
+			settleSoundPlayed = true;
+			play(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.9F);
+		}
+
+		// Act 4: the showcase. The frozen reel stays behind the dim so the item
+		// zooms out of the winning card it just landed on.
+		if (time >= settleEnd()) {
 			reveal(true);
-			drawResult(g, (float) Math.min(1, (time - spinEnd()) / 0.35));
+			double showcaseLocal = time - settleEnd();
+			float showcaseT = (float) Math.max(0, Math.min(1, showcaseLocal / config.revealSeconds));
+			drawShowcase(g, showcaseT, showcaseLocal);
 		}
 	}
 
@@ -321,7 +347,7 @@ public final class CaseScreen extends Screen {
 
 	// ---------------------------------------------------------------- Act 2: the reel
 
-	private void drawSpin(GuiGraphicsExtractor g, double progress, double spinLocal) {
+	private void drawSpin(GuiGraphicsExtractor g, double progress, double spinLocal, boolean settled, double settleLocal, boolean showcase) {
 		cardW = Math.max(58, Math.min(118, width / 13));
 		cardH = (int) (cardW * 1.06F);
 		step = cardW + 4;
@@ -333,10 +359,18 @@ public final class CaseScreen extends Screen {
 		int reelLeft = margin;
 		int reelRight = width - margin;
 
-		// Title sits high, like CS2, leaving the strip room to breathe.
-		int titleY = Math.max(12, reelTop - 62);
-		scaled(g, bossLabel() + " CASE", centre, titleY, 2.2F, 0xFFFFFFFF);
-		g.centeredText(font, "Rolling your loot...", centre, reelTop - 30, 0xFF9AA1AF);
+		// Title sits high, like CS2, leaving the strip room to breathe. Once the
+		// showcase takes over it owns the screen, so the ghosted reel keeps only its strip.
+		if (!showcase) {
+			int titleY = Math.max(12, reelTop - 62);
+			scaled(g, bossLabel() + " CASE", centre, titleY, 2.2F, 0xFFFFFFFF);
+			// Once the reel has stopped the line goes quiet on purpose: nothing is named
+			// yet, the card under the pointer just glows and breathes, and the reveal
+			// still belongs to the showcase.
+			if (!settled) {
+				g.centeredText(font, "Rolling your loot...", centre, reelTop - 30, 0xFF9AA1AF);
+			}
+		}
 
 		// Strip backdrop with gold hairlines.
 		g.fill(reelLeft, reelTop - 4, reelRight, reelTop + cardH + 4, 0xB30B0D12);
@@ -364,20 +398,46 @@ public final class CaseScreen extends Screen {
 		}
 		g.disableScissor();
 
-		// Centre pointer.
+		// Centre pointer. While settled it breathes: a soft gold halo behind the line.
 		g.nextStratum();
+		if (settled) {
+			float pulse = 0.5F + 0.5F * (float) Math.sin(settleLocal * 6.0);
+			int halo = (int) (70 + pulse * 60);
+			g.fill(centre - 7, reelTop - 14, centre + 7, reelTop + cardH + 14, (halo << 24) | (GOLD & 0x00FFFFFF));
+		}
 		g.fill(centre - 1, reelTop - 9, centre + 1, reelTop + cardH + 9, GOLD);
 		for (int i = 0; i < 5; i++) {
 			g.fill(centre - 4 + i, reelTop - 12 + i, centre + 5 - i, reelTop - 11 + i, GOLD);
 			g.fill(centre - 4 + i, reelTop + cardH + 11 - i, centre + 5 - i, reelTop + cardH + 12 - i, GOLD);
 		}
 
-		g.centeredText(font, "Enter: skip    Esc: close", centre, height - 22, 0xFF8A909E);
+		// Winner highlight while settled: the card under the pointer lifts out of the
+		// strip with a rarity glow and a double outline, so your eyes land on it.
+		if (settled) {
+			int winnerX = (int) Math.round(centre - position * step + Reel.WINNER_INDEX * step + 2);
+			float pulse = 0.6F + 0.4F * (float) Math.sin(settleLocal * 6.0);
+			int rarity = winner.rarity().color;
+			int glowA = (int) (90 + pulse * 70);
+			g.fill(winnerX - 5, reelTop - 5, winnerX + cardW + 5, reelTop + cardH + 5,
+					(glowA << 24) | (rarity & 0x00FFFFFF));
+			g.outline(winnerX - 2, reelTop - 2, cardW + 4, cardH + 4, withAlpha(rarity, (int) (pulse * 255)));
+			g.outline(winnerX, reelTop, cardW, cardH, rarity);
+		}
+
+		// The showcase draws its own hint, so skip this one then to avoid overlap.
+		if (!showcase) {
+			g.centeredText(font, "Enter: skip    Esc: close", centre, height - 22, 0xFF8A909E);
+		}
 
 		// Brief golden flash as the case hands over to the reel.
 		if (spinLocal < 0.25) {
 			int a = (int) ((0.25 - spinLocal) / 0.25 * 110);
 			g.fill(0, 0, width, height, (a << 24) | (GOLD & 0x00FFFFFF));
+		}
+		// Soft rarity flash the moment the reel lands, fading over the first beat.
+		if (settled && settleLocal < 0.3) {
+			int a = (int) ((0.3 - settleLocal) / 0.3 * 70);
+			g.fill(0, 0, width, height, (a << 24) | (winner.rarity().color & 0x00FFFFFF));
 		}
 	}
 
@@ -406,53 +466,226 @@ public final class CaseScreen extends Screen {
 		}
 	}
 
-	// ---------------------------------------------------------------- Act 3: the reveal
+	// ---------------------------------------------------------------- Act 4: the showcase
 
-	private void drawResult(GuiGraphicsExtractor g, float t) {
-		float ease = easeOutBack(clamp01(t));
-		int color = winner.rarity().color;
-		int rgb = color & 0x00FFFFFF;
+	/**
+	 * The CS2-style skin showcase: the winning item zooms out of its reel card, pops
+	 * big with a rarity flash, then floats in a glowing halo with expanding rings and
+	 * rising sparkles while the rarity, name and chance fade in underneath. Rarer
+	 * drops get a bigger flash, more rings and more sparkles — the celebration scales
+	 * with the prize.
+	 */
+	private void drawShowcase(GuiGraphicsExtractor g, float t01, double showcaseLocal) {
+		int rarity = winner.rarity().color;
+		int rgb = rarity & 0x00FFFFFF;
+		int ordinal = winner.rarity().ordinal();
+		float rarityBoost = 0.6F + ordinal * 0.15F;
 		int centre = width / 2;
-		int w = Math.min(width - 24, 360);
-		int h = 240;
-		int top = (height - h) / 2;
+		int itemCentreY = Math.max(56, height / 2 - 30);
+
+		// The item grows straight out of the reel card it landed on: same icon size,
+		// same spot, then zooms up to showcase size with a little overshoot.
+		float targetPx = Math.min(168F, height * 0.32F);
+		float finalScale = Math.max(4F, Math.min(10F, targetPx / 16F));
+		float startScale = Math.max(1.5F, cardW / 30F);
+		float startY = height / 2F - cardH / 2F - 4 + cardH * 0.34F;
+		float zoom = easeOutBack(clamp01(t01 / 0.22F));
+		float scale = lerp(startScale, finalScale, zoom);
+		float itemPx = 16F * scale;
+		// Once landed, the item floats gently instead of sitting dead still.
+		float bob = (float) Math.sin(showcaseLocal * 1.9) * 3F * clamp01((t01 - 0.15F) / 0.2F);
+		float itemY = lerp(startY, itemCentreY + bob, clamp01(zoom));
 
 		g.nextStratum();
-		g.fill(0, 0, width, height, (int) (clamp01(t) * 175) << 24);
+		// Dim the frozen reel behind, so the item is the only sharp thing on screen.
+		int dimA = (int) (easeOutCubic(clamp01(t01 / 0.25F)) * 232);
+		g.fill(0, 0, width, height, dimA << 24);
+		// Rarity ambient bleeding in from the top and bottom edges: the stage tint.
+		int ambient = (int) (easeOutCubic(clamp01(t01 / 0.35F)) * 60);
+		if (ambient > 0) {
+			g.fillGradient(0, 0, width, height / 3, (ambient << 24) | rgb, 0x00000000);
+			g.fillGradient(0, height - height / 3, width, height, 0x00000000, (ambient << 24) | rgb);
+		}
 
-		g.pose().pushMatrix();
-		float grow = 0.78F + 0.22F * ease;
-		g.pose().translate(centre, height / 2F);
-		g.pose().scale(grow, grow);
-		g.pose().translate(-centre, -height / 2F);
+		// The landing flash: rarity-tinted, strongest for the rarest drops.
+		int[] flashStrength = {55, 70, 90, 110, 130, 160};
+		int flashA = (int) ((1 - clamp01(t01 / 0.18F)) * flashStrength[Math.min(ordinal, flashStrength.length - 1)]);
+		if (flashA > 0) {
+			g.fill(0, 0, width, height, (flashA << 24) | rgb);
+			g.fill(0, 0, width, height, ((flashA / 2) << 24) | 0x00FFFFFF);
+		}
 
-		g.fill(centre - w / 2, top, centre + w / 2, top + h, 0xFF14161C);
-		g.fillGradient(centre - w / 2, top, centre + w / 2, top + h, rgb, rgb | 0x66000000);
-		g.outline(centre - w / 2, top, w, h, color);
-		g.fill(centre - w / 2, top + h - 4, centre + w / 2, top + h, color);
+		float glowP = easeOutCubic(clamp01((t01 - 0.06F) / 0.30F));
+		float pulse = 0.85F + 0.15F * (float) Math.sin(showcaseLocal * 2.4);
 
-		scaled(g, winner.rarity().label.toUpperCase(Locale.ROOT), centre, top + 12, 1.1F, color);
-		icon(g, winner, centre, top + 66, 6.0F);
-		scaled(g, winner.name(), centre, top + 122, Math.min(2.1F, (w - 14F) / font.width(winner.name())), 0xFFFFFFFF);
+		// Radial glow, built from stacked discs so it falls off all the way to nothing.
+		glowDisc(g, centre, (int) itemY, itemPx * 1.75F, rgb,
+				(int) Math.min(70, glowP * pulse * 40 * rarityBoost), 9);
+		glowDisc(g, centre, (int) itemY, itemPx * 0.85F, rgb,
+				(int) Math.min(90, glowP * pulse * 62 * rarityBoost), 6);
 
-		if (tier > 0 && winner.chanceAt(tier) > 0) {
+		// Cross of light behind the item: the little lens-flare streak CS2 loves, tapered
+		// so it fades out towards the tips instead of ending in a hard edge.
+		int crossA = (int) Math.min(80, glowP * pulse * 46 * rarityBoost);
+		if (crossA > 0) {
+			float crossW = Math.min(itemPx * 2.6F, width * 0.66F);
+			float crossH = Math.max(2F, itemPx * 0.09F);
+			crossBeam(g, centre, (int) itemY, crossW, crossH, rgb, crossA, true);
+			crossBeam(g, centre, (int) itemY, crossW * 0.8F, crossH, rgb, crossA, false);
+		}
+
+		// Circular shockwave rings rolling out from the item, one after another.
+		int ringCount = ordinal >= Rarity.COVERT.ordinal() ? 3 : ordinal >= Rarity.RESTRICTED.ordinal() ? 2 : 1;
+		for (int k = 0; k < ringCount; k++) {
+			double phase = fract(showcaseLocal * 0.85 + k * (1.0 / ringCount));
+			float r = lerp(itemPx * 0.70F, Math.min(itemPx * 1.55F, width * 0.34F), easeOutCubic((float) phase));
+			int a = (int) ((1 - phase) * 80 * glowP * rarityBoost);
+			ringOutline(g, centre, (int) itemY, r, rgb, a);
+		}
+
+		// Showcase pedestal: a glowing line under the floating item (stays put while it bobs).
+		float pedY = itemCentreY + itemPx / 2 + 10;
+		float pedW = itemPx * 1.8F;
+		int pedA = (int) Math.min(200, glowP * 180 * rarityBoost);
+		if (pedA > 0) {
+			g.fill((int) (centre - pedW / 2), (int) pedY, (int) (centre + pedW / 2), (int) pedY + 2, (pedA << 24) | rgb);
+			g.fill((int) (centre - pedW / 4), (int) pedY + 4, (int) (centre + pedW / 4), (int) pedY + 8, 0x60000000);
+		}
+
+		// Rising sparkles for Restricted and above; the rarest drops sparkle hardest.
+		int sparkles = ordinal >= Rarity.COVERT.ordinal() ? 16 : ordinal >= Rarity.CLASSIFIED.ordinal() ? 10
+				: ordinal >= Rarity.RESTRICTED.ordinal() ? 6 : 0;
+		for (int i = 0; i < sparkles; i++) {
+			double h1 = hash01(i * 3 + 1);
+			double h2 = hash01(i * 3 + 2);
+			double h3 = hash01(i * 3 + 3);
+			double cycle = fract(showcaseLocal * (0.12 + h2 * 0.18) + h3);
+			float x = (float) (centre + (h1 - 0.5) * itemPx * 2.0);
+			float y = (float) (itemY + itemPx * 0.5 - cycle * itemPx * 1.6);
+			int size = 2 + (int) (h2 * 2);
+			int a = (int) (Math.sin(Math.PI * cycle) * 140 * glowP);
+			if (a <= 0) {
+				continue;
+			}
+			int sparkRgb = i % 3 == 0 ? (GOLD & 0x00FFFFFF) : i % 3 == 1 ? rgb : 0xFFFFFF;
+			g.fill((int) x, (int) y, (int) x + size, (int) y + size, (a << 24) | sparkRgb);
+		}
+
+		// The item itself, floating over its halo.
+		icon(g, winner, centre, (int) itemY, scale);
+
+		// Rarity, name and chance fade in one after another, rising slightly as they land.
+		float rarityFade = stageFade(t01, 0.28F);
+		if (rarityFade > 0) {
+			int y = (int) (itemCentreY - itemPx / 2 - 34 - (1 - rarityFade) * 8);
+			scaled(g, winner.rarity().label.toUpperCase(Locale.ROOT), centre, y, 1.7F,
+					withAlpha(rarity, (int) (rarityFade * 255)));
+		}
+		float nameFade = stageFade(t01, 0.38F);
+		int nameY = (int) (itemCentreY + itemPx / 2 + 16);
+		if (nameFade > 0) {
+			int y = nameY - (int) ((1 - nameFade) * 8);
+			float nameScale = Math.min(2.4F, (width - 20F) / Math.max(1, font.width(winner.name())));
+			scaled(g, winner.name(), centre, y, nameScale, withAlpha(0xFFFFFFFF, (int) (nameFade * 255)));
+		}
+		int infoY = nameY + 28;
+		float chanceFade = stageFade(t01, 0.52F);
+		boolean hasChance = tier > 0 && winner.chanceAt(tier) > 0;
+		if (hasChance && chanceFade > 0) {
 			DecimalFormat format = new DecimalFormat("0.#####", DecimalFormatSymbols.getInstance(Locale.ROOT));
-			g.centeredText(font, "Base drop chance: " + format.format(winner.chanceAt(tier)) + "%", centre, top + 150, 0xFFB8BEC9);
+			g.centeredText(font, "Base drop chance: " + format.format(winner.chanceAt(tier)) + "%", centre, infoY,
+					withAlpha(0xFFB8BEC9, (int) (chanceFade * 255)));
 		}
 		if (!others.isEmpty()) {
-			g.centeredText(font, "Also dropped:", centre, top + 166, 0xFF8A909E);
-			int shown = Math.min(others.size(), 6);
-			int x = centre - shown * 20 / 2;
-			for (int i = 0; i < shown; i++) {
-				LootEntry other = others.get(i);
-				g.fill(x + i * 20 + 1, top + 202, x + i * 20 + 19, top + 204, other.rarity().color);
-				g.item(Icons.of(other), x + i * 20 + 2, top + 182);
+			float alsoFade = stageFade(t01, 0.66F);
+			if (alsoFade > 0) {
+				int labelY = infoY + (hasChance ? 14 : 0);
+				g.centeredText(font, "Also dropped:", centre, labelY, withAlpha(0xFF8A909E, (int) (alsoFade * 255)));
+				if (alsoFade > 0.5F) {
+					int shown = Math.min(others.size(), 6);
+					int x = centre - shown * 20 / 2;
+					for (int i = 0; i < shown; i++) {
+						LootEntry other = others.get(i);
+						g.fill(x + i * 20 + 1, labelY + 36, x + i * 20 + 19, labelY + 38, other.rarity().color);
+						g.item(Icons.of(other), x + i * 20 + 2, labelY + 16);
+					}
+				}
 			}
 		}
-		g.pose().popMatrix();
+		float hintFade = stageFade(t01, 0.82F);
+		if (hintFade > 0) {
+			g.centeredText(font, "Esc: close", centre, height - 22, withAlpha(0xFF8A909E, (int) (hintFade * 255)));
+		}
 	}
 
 	// ---------------------------------------------------------------- helpers
+
+	/**
+	 * A soft circular glow, drawn as stacked discs: the biggest disc is the faintest and
+	 * every layer inward adds a little more, so the falloff is round and smooth instead of
+	 * a visible box. Used for the showcase halo.
+	 */
+	private void glowDisc(GuiGraphicsExtractor g, int cx, int cy, float radius, int rgb, int peakAlpha, int layers) {
+		if (radius < 2 || peakAlpha <= 0) {
+			return;
+		}
+		int perLayer = Math.max(1, peakAlpha / layers);
+		for (int k = layers; k >= 1; k--) {
+			float r = radius * k / layers;
+			int step = Math.max(2, Math.round(r / 40F));
+			for (int y = (int) (cy - r); y < cy + r; y += step) {
+				double dy = (y + step * 0.5 - cy) / r;
+				double chord = 1 - dy * dy;
+				if (chord <= 0) {
+					continue;
+				}
+				int half = (int) (r * Math.sqrt(chord));
+				g.fill(cx - half, y, cx + half, y + step, (perLayer << 24) | rgb);
+			}
+		}
+	}
+
+	/** One tapered beam of light (half of the showcase cross), fading out towards both tips. */
+	private void crossBeam(GuiGraphicsExtractor g, int cx, int cy, float length, float thickness, int rgb, int alpha, boolean horizontal) {
+		int segments = 8;
+		for (int i = 0; i < segments; i++) {
+			float inner = length * 0.5F * i / segments;
+			float outer = length * 0.5F * (i + 1) / segments;
+			float fade = 1 - (i + 1F) / segments;
+			int a = Math.round(alpha * fade * fade);
+			if (a <= 0) {
+				continue;
+			}
+			int argb = (a << 24) | rgb;
+			int half = Math.max(1, (int) (thickness * 0.5F));
+			if (horizontal) {
+				g.fill(cx + (int) inner, cy - half, cx + (int) outer, cy + half, argb);
+				g.fill(cx - (int) outer, cy - half, cx - (int) inner, cy + half, argb);
+			} else {
+				g.fill(cx - half, cy + (int) inner, cx + half, cy + (int) outer, argb);
+				g.fill(cx - half, cy - (int) outer, cx + half, cy - (int) inner, argb);
+			}
+		}
+	}
+
+	/** A circular shockwave ring: only the rim, drawn as short row segments so it is round. */
+	private void ringOutline(GuiGraphicsExtractor g, int cx, int cy, float radius, int rgb, int alpha) {
+		if (radius < 2 || alpha <= 0) {
+			return;
+		}
+		int step = Math.max(2, Math.round(radius / 60F));
+		int thick = Math.max(1, Math.round(radius / 45F));
+		for (int y = (int) (cy - radius); y < cy + radius; y += step) {
+			double dy = (y + step * 0.5 - cy) / radius;
+			double chord = 1 - dy * dy;
+			if (chord <= 0) {
+				continue;
+			}
+			int half = (int) (radius * Math.sqrt(chord));
+			g.fill(cx - half, y, cx - half + thick, y + step, (alpha << 24) | rgb);
+			g.fill(cx + half - thick, y, cx + half, y + step, (alpha << 24) | rgb);
+		}
+	}
 
 	private void icon(GuiGraphicsExtractor g, LootEntry entry, int centreX, int centreY, float scale) {
 		iconStack(g, Icons.of(entry), centreX, centreY, scale);
@@ -487,6 +720,25 @@ public final class CaseScreen extends Screen {
 		float c = 1.70158F;
 		float u = t - 1;
 		return 1 + (c + 1) * u * u * u + c * u * u;
+	}
+
+	/** Fade for one showcase stage: starts at {@code start}, fully in 15% of the showcase later. */
+	private static float stageFade(float t01, float start) {
+		return easeOutCubic(clamp01((t01 - start) / 0.15F));
+	}
+
+	private static float lerp(float a, float b, float t) {
+		return a + (b - a) * t;
+	}
+
+	private static double fract(double v) {
+		return v - Math.floor(v);
+	}
+
+	/** Deterministic 0..1 hash for sparkle placement, so particles do not jump around. */
+	private static double hash01(int seed) {
+		double h = Math.sin(seed * 12.9898) * 43758.5453;
+		return h - Math.floor(h);
 	}
 
 	private static int withAlpha(int argb, int alpha) {

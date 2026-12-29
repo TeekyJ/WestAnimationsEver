@@ -16,26 +16,33 @@ import java.util.Random;
  * other card, including the ones right next to the winner, is an honest weighted roll.</p>
  *
  * <p>The motion is a hand-tuned CS2-style curve (see {@link #CURVE_X}): a blistering
- * launch, a long steady deceleration through readable cards, then an extended crawl
- * over the last few cards so the winning card visibly creeps into the centre pointer
- * and settles there. It is a monotone cubic (PCHIP), so the reel never moves backwards
- * or jumps speed; it only ever slows down.</p>
+ * launch, a long steady deceleration through readable cards, then a long incremental
+ * crawl over the last dozen-plus cards so the winning card visibly creeps into the
+ * centre pointer and eases to a dead stop. It is a monotone cubic (PCHIP), so the
+ * reel never moves backwards or jumps speed; it only ever slows down, and the final
+ * derivative is forced to zero so it glides to a halt instead of hitting a wall.</p>
  */
 public final class Reel {
-	public static final int WINNER_INDEX = 80;
-	private static final int LENGTH = WINNER_INDEX + 12;
+	public static final int WINNER_INDEX = 105;
+	private static final int LENGTH = WINNER_INDEX + 14;
 	private static final double START = 5.5;
 
 	/**
 	 * Motion curve control points: fraction of spin time -> fraction of travel.
-	 * Roughly the first fifth of the time covers almost half the cards (the blur),
-	 * the middle brakes steadily, and the last ~30% of the time is spent on the
-	 * final few cards creeping into place — that crawl is where the anticipation lives.
+	 * The first fifth of the time covers the blur (almost half the cards), the middle
+	 * brakes steadily, and the last ~45% of the time is spent on the final ~14 cards,
+	 * with the speed roughly halving every few cards. That long, even crawl is where
+	 * the anticipation lives, and it is what stops the stop feeling abrupt.
 	 */
-	private static final double[] CURVE_X = {0.00, 0.05, 0.15, 0.30, 0.50, 0.70, 0.85, 0.93, 1.00};
-	private static final double[] CURVE_Y = {0.00, 0.22, 0.45, 0.65, 0.82, 0.93, 0.980, 0.995, 1.00};
+	private static final double[] CURVE_X = {0.00, 0.04, 0.12, 0.25, 0.40, 0.55, 0.68, 0.78, 0.86, 0.92, 0.96, 0.985, 1.00};
+	private static final double[] CURVE_Y = {0.00, 0.20, 0.42, 0.62, 0.76, 0.86, 0.92, 0.955, 0.978, 0.991, 0.997, 0.9995, 1.00};
 	/** PCHIP derivatives at the control points, computed once. */
 	private static final double[] CURVE_M = derivatives(CURVE_X, CURVE_Y);
+
+	static {
+		// Glide to a halt: the reel must arrive with zero velocity, not stop mid-stride.
+		CURVE_M[CURVE_M.length - 1] = 0;
+	}
 
 	public final List<LootEntry> cards = new ArrayList<>(LENGTH);
 	private final double end;
