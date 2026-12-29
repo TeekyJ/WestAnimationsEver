@@ -1,14 +1,20 @@
 package com.slayerrng.ui;
 
 import com.slayerrng.loot.LootEntry;
-import com.slayerrng.loot.Rarity;
 import com.slayerrng.loot.RevenantLoot;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** The strip of cards and the motion curve. Positions are measured in cards. */
+/**
+ * The strip of cards and the motion curve. Positions are measured in cards.
+ *
+ * <p>Filler cards are sampled with each item's <em>real</em> drop chance at this tier,
+ * so an item with a 1% drop rate shows up on the reel about as rarely as it drops.
+ * The one forced card is the winner itself (inserted at {@link #WINNER_INDEX}); every
+ * other card, including the ones right next to the winner, is an honest weighted roll.</p>
+ */
 public final class Reel {
 	public static final int WINNER_INDEX = 55;
 	private static final int LENGTH = WINNER_INDEX + 12;
@@ -21,43 +27,41 @@ public final class Reel {
 
 	public Reel(LootEntry winner, int tier, Random random) {
 		List<LootEntry> pool = RevenantLoot.ALL.stream().filter(e -> e.availableAt(tier)).toList();
+
+		// Weight each item by its real drop chance at this boss tier. When the tier is
+		// unknown (0), fall back to the tier V table so chances keep their proportions.
+		double[] weights = new double[pool.size()];
+		double total = 0;
+		for (int i = 0; i < pool.size(); i++) {
+			LootEntry entry = pool.get(i);
+			double chance = tier >= 1 && tier <= 5 ? entry.chanceAt(tier) : entry.chances()[4];
+			weights[i] = Math.max(0, chance);
+			total += weights[i];
+		}
+
 		for (int i = 0; i < LENGTH; i++) {
-			cards.add(filler(pool, random));
+			cards.add(pick(pool, weights, total, random));
 		}
 		cards.set(WINNER_INDEX, winner);
 
-		// The CS "so close" moment: a very rare card sitting right next to where it stops.
-		List<LootEntry> rares = pool.stream()
-				.filter(e -> e.rarity().ordinal() >= Rarity.COVERT.ordinal() && !e.equals(winner))
-				.toList();
+		// Stop somewhere inside the winner card, like CS2.
 		double jitter = (random.nextDouble() - 0.5) * 0.86;
-		if (!rares.isEmpty() && random.nextInt(100) < 45) {
-			// Put it on the side the pointer stops closest to.
-			int side = jitter >= 0 ? 1 : -1;
-			cards.set(WINNER_INDEX + side, rares.get(random.nextInt(rares.size())));
-		}
 		end = WINNER_INDEX + 0.5 + jitter;
 	}
 
-	private static LootEntry filler(List<LootEntry> pool, Random random) {
-		int total = 0;
-		for (Rarity r : Rarity.values()) {
-			if (pool.stream().anyMatch(e -> e.rarity() == r)) {
-				total += r.reelWeight;
-			}
+	/** Weighted pick: an item's share of the reel matches its share of the real drop table. */
+	private static LootEntry pick(List<LootEntry> pool, double[] weights, double total, Random random) {
+		if (total <= 0) {
+			return pool.get(random.nextInt(pool.size()));
 		}
-		int roll = random.nextInt(total);
-		for (Rarity r : Rarity.values()) {
-			List<LootEntry> tierPool = pool.stream().filter(e -> e.rarity() == r).toList();
-			if (tierPool.isEmpty()) {
-				continue;
-			}
-			roll -= r.reelWeight;
+		double roll = random.nextDouble() * total;
+		for (int i = 0; i < pool.size(); i++) {
+			roll -= weights[i];
 			if (roll < 0) {
-				return tierPool.get(random.nextInt(tierPool.size()));
+				return pool.get(i);
 			}
 		}
-		return RevenantLoot.FLESH;
+		return pool.get(pool.size() - 1);
 	}
 
 	/** @param progress 0 (start) to 1 (stopped). @return the position under the centre pointer */

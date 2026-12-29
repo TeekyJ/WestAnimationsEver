@@ -30,22 +30,31 @@ Keep the scoreboard visible so the mod can read the boss tier.
 | `/slayerrng sounds` | Sounds on/off |
 | `/slayerrng status` | Shows whether your Revenant quest is detected |
 
-While the case is open: **Enter** skips to the result, **Esc** closes. Mouse clicks are ignored.
+While the case is up: **Enter** opens the case instantly / skips the spin, **Esc** closes.
+Mouse clicks are ignored.
 
-Settings are in `config/slayerrng.properties` (spin length, reveal length, and `closeOnLowHealth`,
-which closes the popup if you take damage below 40% health). Restart the game after editing.
+Settings are in `config/slayerrng.properties` (`caseOpenSeconds` = how long the closed case
+sits before it opens, `spinSeconds`, `revealSeconds`, and `closeOnLowHealth`, which closes
+the popup if you take damage below 40% health). Restart the game after editing.
 
 ## How it behaves
-- The result is always your real drop, taken from the chat message. With several drops, the rarest
-  is the case result and the rest are listed under it. With none, it lands on Revenant Flesh.
-- The other cards on the reel are decoration. Rare ones are shown more often than their real odds,
-  and one is sometimes placed right next to the winner for suspense.
+- Like CS2, the whole screen is the animation: the world behind it is blurred (the vanilla
+  menu blur), and only the case / reel / result are sharp. There is no dark box anymore.
+- When a boss dies you first see the **Revenant case** — a steel case with a zombie face
+  stamped on it. It trembles, the lid lifts with a golden glow and a chest creak, and only
+  then does the reel start. Your loot stays hidden until the reel stops.
+- The result is always your real drop, taken from the chat message. With several drops, the
+  rarest is the case result and the rest are listed under it. With none, it lands on Revenant Flesh.
+- The other cards on the reel are sampled with each item's **real drop chance** at that tier,
+  so a 1% item appears about as often as a 1% item should, and commons dominate like they do
+  in the actual drop table. (Revenant Flesh is a guaranteed drop, so it fills most of the reel.)
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
 - Item icons are vanilla stand-ins, not the SkyBlock textures.
 
 ## Changing it
 - Drops, chances and colours: `src/main/java/com/slayerrng/loot/RevenantLoot.java`
 - Chat message patterns: `src/main/java/com/slayerrng/detect/ChatParser.java`
+- The case artwork and layout: `src/main/java/com/slayerrng/ui/CaseScreen.java`
 
 This is a cosmetic, client-side mod that sends no input to the server. Hypixel allows no mod
 officially, so use any mod at your own risk.
