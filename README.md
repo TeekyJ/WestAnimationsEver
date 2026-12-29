@@ -55,8 +55,8 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
 - The reel launches like CS2 — a fast blur, then a long, incremental deceleration over the
   final stretch, creeping into the stop and gliding to a dead stop, dead-centre on the winner
   (never at the edge of the card). The tick sounds space out, deepen and get louder
-  as it slows. The spin is drawn out on purpose (10s by default) because it will only play
-  rarely, not on every kill.
+  as it slows. Large cards and a wide stride keep only a handful of items visible at once.
+  The spin is drawn out on purpose (10s by default) because it will only play rarely, not on every kill.
 - After it stops, the reel **stays put for a beat** (`settleSeconds`, 1.5s by default): the
   pointer breathes, a rarity-coloured halo pulses behind it and the winning card lifts out of
   the strip in its rarity colour. Nothing is named yet on purpose — the showcase does the reveal.
@@ -69,6 +69,7 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   intermediate amount, and finishes on the item's exact estimated worth without holding at
   5M-style stops. Crossing highlighted values such as 5M, 10M, 20M, 30M and 50M briefly pops
   and shakes the number and adds a gold burst and ascending note; the count keeps rising.
+  The gold amount gradually grows in font size without a progress bar revealing the final worth.
   The showcase stays open for the whole count and final celebration.
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
 - Item icons are original 16×16 pixel-art textures bundled with the mod, drawn to resemble the

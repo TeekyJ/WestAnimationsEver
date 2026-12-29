@@ -62,7 +62,7 @@ final class CoinCounter {
 		return Math.max(0, Math.min(target - 1, value));
 	}
 
-	/** Continuous 0..1 progress used by the small counter progress bar. */
+	/** Continuous 0..1 count progress used for the coin amount's gradual font growth. */
 	double progressAt(double time) {
 		if (target == 0 || time <= START_DELAY) {
 			return 0;

@@ -45,6 +45,8 @@ public final class CaseScreen extends Screen {
 	private static final double COIN_POP_SECONDS = 0.42;
 	private static final double COIN_BURST_SECONDS = 0.65;
 	private static final double COIN_SHAKE_SECONDS = 0.50;
+	private static final float COIN_FONT_START_SCALE = 1.4F;
+	private static final float COIN_FONT_END_SCALE = 2.0F;
 
 	private final LootEntry winner;
 	private final List<LootEntry> others;
@@ -379,7 +381,9 @@ public final class CaseScreen extends Screen {
 	// ---------------------------------------------------------------- Act 2: the reel
 
 	private void drawSpin(GuiGraphicsExtractor g, double progress, double spinLocal, boolean settled, double settleLocal, boolean showcase) {
-		cardW = Math.max(58, Math.min(118, width / 13));
+		// Large cards and a wide stride show only a handful of items at once,
+		// like CS2, instead of a long strip of tiny skins.
+		cardW = Math.max(104, Math.min(280, Math.min(width / 5, (int) (height * 0.32F))));
 		cardH = (int) (cardW * 1.06F);
 		step = cardW + 4;
 
@@ -680,7 +684,7 @@ public final class CaseScreen extends Screen {
 		boolean hasChance = tier > 0 && winner.chanceAt(tier) > 0;
 		if (maxWin) {
 			// The number never waits for a milestone. Effects are layered on top of
-			// the continuously increasing value, then fade back to normal size.
+			// the continuously increasing value, then settle back to its current size.
 			float valueFade = clamp01((float) (showcaseLocal / 0.15));
 			if (valueFade > 0) {
 				int valueY = Math.min(infoY, height - 58);
@@ -699,17 +703,18 @@ public final class CaseScreen extends Screen {
 				long milestone = latestEffect == null ? -1 : latestEffect.value();
 				g.centeredText(font, "ITEM VALUE (COINS)", centre, valueY,
 						withAlpha(GOLD, (int) (valueFade * 255)));
+				String amount = formatCoins(coinCounter.valueAt(showcaseLocal));
 				float pop = coinPop(milestoneAge);
-				float valueScale = 1.65F * pop;
+				float growth = (float) coinCounter.progressAt(showcaseLocal);
+				float baseValueScale = lerp(COIN_FONT_START_SCALE, COIN_FONT_END_SCALE, growth);
+				// Keep the milestone pop noticeable without letting the grown font become huge.
+				float valueScale = baseValueScale + (pop - 1.0F) * 0.8F;
 				// Scale around the middle of the text rather than letting it grow downward.
-				int amountY = valueY + 13 - Math.round((valueScale - 1.65F) * 4.5F);
+				int amountY = valueY + 13 - Math.round((valueScale - COIN_FONT_START_SCALE) * 4.5F);
 				int[] shake = coinShake(milestoneAge, milestone);
 				int amountAlpha = (int) (valueFade * 255);
-				int amountColor = milestoneAge >= 0 && milestoneAge < 0.22 ? 0xFFFFFFFF : 0xFFFFF3B0;
-				scaled(g, formatCoins(coinCounter.valueAt(showcaseLocal)), centre + shake[0], amountY + shake[1],
-						valueScale, withAlpha(amountColor, amountAlpha));
-				drawCoinProgress(g, centre, Math.min(valueY + 37, height - 28),
-						coinCounter.progressAt(showcaseLocal), amountAlpha);
+				scaled(g, amount, centre + shake[0], amountY + shake[1],
+						valueScale, withAlpha(GOLD, amountAlpha));
 			}
 		} else {
 			float chanceFade = stageFade(t01, 0.52F);
@@ -788,17 +793,6 @@ public final class CaseScreen extends Screen {
 			double millions = Math.max(1.0, (double) milestone.value() / 1_000_000.0);
 			float pitch = (float) Math.min(1.8, 0.85 + Math.log10(millions) * 0.35);
 			play(SoundEvents.NOTE_BLOCK_PLING.value(), pitch, 0.62F);
-		}
-	}
-
-	/** A quiet continuous progress line; it never waits at a milestone either. */
-	private void drawCoinProgress(GuiGraphicsExtractor g, int cx, int y, double progress, int alpha) {
-		int lineWidth = Math.min(160, width / 3);
-		int left = cx - lineWidth / 2;
-		int filled = (int) (lineWidth * clamp01((float) progress));
-		g.fill(left, y, left + lineWidth, y + 2, withAlpha(0x33000000, alpha));
-		if (filled > 0) {
-			g.fill(left, y, left + filled, y + 2, withAlpha(GOLD, alpha));
 		}
 	}
 
