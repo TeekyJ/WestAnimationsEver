@@ -41,5 +41,6 @@ public final class RevenantLoot {
 		e("shredded_sinew", "Shredded Sinew", Rarity.LEGENDARY, 8_000_000, 0, 0, 0, 0, 0.1, "Shard of the Shredded"),
 		e("severed_hand", "Severed Hand", Rarity.LEGENDARY, 18_000_000, 0, 0, 0, 0, 0.075, "Smite VII", "Smite 7"),
 		e("warden_heart", "Warden Heart", Rarity.LEGENDARY, 45_000_000, 0, 0, 0, 0, 0.02),
-		e("matcha_dye", "Matcha Dye", Rarity.LEGENDARY, 5_000, 0.00004, 0.0001, 0.0002, 0.0004, 0.001));
+		// Offline fallback snapshot; ItemValueApi replaces this with the live market value.
+		e("matcha_dye", "Matcha Dye", Rarity.LEGENDARY, 115_000_000, 0.00004, 0.0001, 0.0002, 0.0004, 0.001));
 }
