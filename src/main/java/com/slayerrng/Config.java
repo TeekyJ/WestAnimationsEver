@@ -26,6 +26,8 @@ public final class Config {
 	public double revealSeconds = 4.0;
 	/** How long to wait after "quest complete" for the loot messages. */
 	public long lootDelayMs = 900;
+	/** A drop worth more than this many coins triggers the MAX WIN showcase (gold rain + coin counter). */
+	public long maxWinThreshold = 10_000_000L;
 
 	private static Path file() {
 		return FabricLoader.getInstance().getConfigDir().resolve("slayerrng.properties");
@@ -56,6 +58,7 @@ public final class Config {
 		c.settleSeconds = number(p, "settleSeconds", c.settleSeconds, 0.5, 3.0);
 		c.revealSeconds = legacyTiming ? c.revealSeconds : number(p, "revealSeconds", c.revealSeconds, 1, 6.0);
 		c.lootDelayMs = (long) number(p, "lootDelayMs", c.lootDelayMs, 200, 3000);
+		c.maxWinThreshold = (long) number(p, "maxWinThreshold", c.maxWinThreshold, 1_000_000, 1_000_000_000);
 		c.save();
 		return c;
 	}
@@ -71,6 +74,7 @@ public final class Config {
 		p.setProperty("settleSeconds", Double.toString(settleSeconds));
 		p.setProperty("revealSeconds", Double.toString(revealSeconds));
 		p.setProperty("lootDelayMs", Long.toString(lootDelayMs));
+		p.setProperty("maxWinThreshold", Long.toString(maxWinThreshold));
 		try (Writer out = Files.newBufferedWriter(file(), StandardCharsets.UTF_8)) {
 			p.store(out, "Slayer RNG settings");
 		} catch (IOException e) {
