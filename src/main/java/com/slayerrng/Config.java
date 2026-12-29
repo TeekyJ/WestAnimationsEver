@@ -20,8 +20,10 @@ public final class Config {
 	public boolean closeOnLowHealth = true;
 	/** How long the closed case sits there before the lid lifts and the reel starts. */
 	public double caseOpenSeconds = 1.8;
-	public double spinSeconds = 8.0;
-	public double revealSeconds = 1.8;
+	public double spinSeconds = 10.0;
+	/** How long the stopped reel sits on the winner before the showcase starts. */
+	public double settleSeconds = 1.5;
+	public double revealSeconds = 4.0;
 	/** How long to wait after "quest complete" for the loot messages. */
 	public long lootDelayMs = 900;
 
@@ -44,10 +46,15 @@ public final class Config {
 		c.sounds = bool(p, "sounds", c.sounds);
 		c.closeOnLowHealth = bool(p, "closeOnLowHealth", c.closeOnLowHealth);
 		c.caseOpenSeconds = number(p, "caseOpenSeconds", c.caseOpenSeconds, 1.2, 3.0);
+		// Older config files predate the settle beat and the showcase, and their saved
+		// spin/reveal lengths are far too short for the new pacing. Missing
+		// settleSeconds means "older file", so those two fall back to the new
+		// defaults once; after this save the file has every key and your edits stick.
+		boolean legacyTiming = Files.exists(file()) && !p.containsKey("settleSeconds");
 		// The opening is rare (not every kill), so a long, drawn-out spin is fine.
-		// Note an existing config file keeps its saved value — edit spinSeconds there to change it.
-		c.spinSeconds = number(p, "spinSeconds", c.spinSeconds, 4, 10);
-		c.revealSeconds = number(p, "revealSeconds", c.revealSeconds, 1, 1.9);
+		c.spinSeconds = legacyTiming ? c.spinSeconds : number(p, "spinSeconds", c.spinSeconds, 4, 12);
+		c.settleSeconds = number(p, "settleSeconds", c.settleSeconds, 0.5, 3.0);
+		c.revealSeconds = legacyTiming ? c.revealSeconds : number(p, "revealSeconds", c.revealSeconds, 1, 6.0);
 		c.lootDelayMs = (long) number(p, "lootDelayMs", c.lootDelayMs, 200, 3000);
 		c.save();
 		return c;
@@ -61,6 +68,7 @@ public final class Config {
 		p.setProperty("closeOnLowHealth", Boolean.toString(closeOnLowHealth));
 		p.setProperty("caseOpenSeconds", Double.toString(caseOpenSeconds));
 		p.setProperty("spinSeconds", Double.toString(spinSeconds));
+		p.setProperty("settleSeconds", Double.toString(settleSeconds));
 		p.setProperty("revealSeconds", Double.toString(revealSeconds));
 		p.setProperty("lootDelayMs", Long.toString(lootDelayMs));
 		try (Writer out = Files.newBufferedWriter(file(), StandardCharsets.UTF_8)) {
