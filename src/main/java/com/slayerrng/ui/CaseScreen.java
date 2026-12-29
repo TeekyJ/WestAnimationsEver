@@ -29,15 +29,19 @@ import java.util.Random;
  *   <li><b>Settle</b> — the stopped reel sits on the winner for a beat, glowing,
  *       so you can see what you got before the showcase.</li>
  *   <li><b>Showcase</b> — the winning item zooms in big and floats in a rarity glow
- *       with rings, sparkles and a flash, like the CS2 skin showcase.</li>
+ *       with rings, sparkles and a flash, like the CS2 skin showcase. Worthy drops
+ *       add a MAX WIN gold rain and stepped coin counter.</li>
  * </ol>
  * It is a real Screen, so you cannot walk or look around while it is up.
  */
 public final class CaseScreen extends Screen {
 	private static final int GOLD = 0xFFFFD700;
+	private static final int POINTER = 0xFFF5F7FA;
 	private static final String[] ROMAN = {"", " I", " II", " III", " IV", " V"};
 	/** Extra seconds the finished showcase is held on screen before it closes itself. */
 	private static final double SHOWCASE_HOLD = 1.3;
+	/** Fractions of the final item value at which the MAX WIN counter pauses. */
+	private static final double[] MAX_WIN_STOPS = {0.0, 0.125, 0.375, 0.75, 1.0};
 
 	private final LootEntry winner;
 	private final List<LootEntry> others;
@@ -99,6 +103,10 @@ public final class CaseScreen extends Screen {
 		return tier == 5 ? "ATONED HORROR V" : "REVENANT HORROR" + ROMAN[t];
 	}
 
+	private boolean isMaxWin() {
+		return winner.value() > config.maxWinThreshold;
+	}
+
 	@Override
 	public boolean isPauseScreen() {
 		return false;
@@ -152,7 +160,9 @@ public final class CaseScreen extends Screen {
 		}
 		revealed = true;
 		if (playSound) {
-			if (winner.rarity().ordinal() >= Rarity.COVERT.ordinal()) {
+			if (isMaxWin()) {
+				play(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.8F, 1.0F);
+			} else if (winner.rarity().ordinal() >= Rarity.COVERT.ordinal()) {
 				play(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F, 1.0F);
 			} else if (winner.rarity().ordinal() >= Rarity.RESTRICTED.ordinal()) {
 				play(SoundEvents.PLAYER_LEVELUP, 1.0F, 0.8F);
@@ -378,15 +388,24 @@ public final class CaseScreen extends Screen {
 		g.fill(reelLeft, reelTop + cardH + 2, reelRight, reelTop + cardH + 4, 0x99FFD700);
 
 		g.enableScissor(reelLeft, reelTop, reelRight, reelTop + cardH);
+		int visible = (reelRight - reelLeft) / step / 2 + 2;
+		int middle = (int) Math.floor(position);
 		g.pose().pushMatrix();
 		// Sub-pixel translation keeps the slow final crawl smooth.
 		g.pose().translate((float) (centre - position * step), reelTop);
-		int visible = (reelRight - reelLeft) / step / 2 + 2;
-		int middle = (int) Math.floor(position);
 		for (int i = Math.max(0, middle - visible); i <= Math.min(reel.cards.size() - 1, middle + visible); i++) {
 			card(g, reel.cards.get(i), i * step + 2, 0);
 		}
 		g.pose().popMatrix();
+
+		// Immediate-mode GUI has no real motion buffer, so fake it with translucent
+		// trailing copies. The offset and opacity follow reel speed and disappear as
+		// the cards settle, leaving the slow final crawl crisp and readable.
+		double speed = reel.speedCardsPerSecond(progress, config.spinSeconds);
+		float blur = settled ? 0F : (float) Math.max(0, Math.min(1, (speed - 1.5) / 24.0));
+		if (blur > 0.01F) {
+			drawReelGhosts(g, position, centre, reelTop, visible, middle, blur);
+		}
 
 		// Fade the edges of the strip into the blur.
 		g.nextStratum();
@@ -398,17 +417,20 @@ public final class CaseScreen extends Screen {
 		}
 		g.disableScissor();
 
-		// Centre pointer. While settled it breathes: a soft gold halo behind the line.
+		// Centre pointer: a crisp white hairline and a small inverted marker, rather
+		// than a heavy gold bar with chunky arrows. The dark backing keeps it readable
+		// over both bright and dark cards without adding another coloured element.
 		g.nextStratum();
 		if (settled) {
 			float pulse = 0.5F + 0.5F * (float) Math.sin(settleLocal * 6.0);
-			int halo = (int) (70 + pulse * 60);
-			g.fill(centre - 7, reelTop - 14, centre + 7, reelTop + cardH + 14, (halo << 24) | (GOLD & 0x00FFFFFF));
+			int halo = (int) (45 + pulse * 45);
+			int haloRgb = winner.rarity().color & 0x00FFFFFF;
+			g.fill(centre - 5, reelTop - 12, centre + 5, reelTop + cardH + 12, (halo << 24) | haloRgb);
 		}
-		g.fill(centre - 1, reelTop - 9, centre + 1, reelTop + cardH + 9, GOLD);
+		g.fill(centre - 2, reelTop - 9, centre + 2, reelTop + cardH + 9, 0x70000000);
+		g.fill(centre, reelTop - 8, centre + 1, reelTop + cardH + 8, POINTER);
 		for (int i = 0; i < 5; i++) {
-			g.fill(centre - 4 + i, reelTop - 12 + i, centre + 5 - i, reelTop - 11 + i, GOLD);
-			g.fill(centre - 4 + i, reelTop + cardH + 11 - i, centre + 5 - i, reelTop + cardH + 12 - i, GOLD);
+			g.fill(centre - 4 + i, reelTop - 13 + i, centre + 5 - i, reelTop - 12 + i, POINTER);
 		}
 
 		// Winner highlight while settled: the card under the pointer lifts out of the
@@ -466,6 +488,40 @@ public final class CaseScreen extends Screen {
 		}
 	}
 
+	/** Translucent trailing cards used only while the reel is moving quickly. */
+	private void drawReelGhosts(GuiGraphicsExtractor g, double position, int centre, int reelTop, int visible, int middle, float blur) {
+		int layers = 5;
+		float maxOffset = blur * cardW * 0.9F;
+		for (int layer = layers; layer >= 1; layer--) {
+			float offset = maxOffset * layer / layers;
+			int alpha = (int) (blur * (12 + (layers - layer) * 4));
+			if (alpha <= 0) {
+				continue;
+			}
+			g.pose().pushMatrix();
+			// The reel travels left as position increases, so its trail is to the right.
+			g.pose().translate((float) (centre - position * step + offset), reelTop);
+			for (int i = Math.max(0, middle - visible); i <= Math.min(reel.cards.size() - 1, middle + visible); i++) {
+				ghostCard(g, reel.cards.get(i), i * step + 2, 0, alpha);
+			}
+			g.pose().popMatrix();
+		}
+	}
+
+	/** A deliberately simplified card: enough shape for a trail, without opaque icons or text. */
+	private void ghostCard(GuiGraphicsExtractor g, LootEntry entry, int x, int y, int alpha) {
+		int color = entry.rarity().color;
+		g.fill(x, y, x + cardW, y + cardH, withAlpha(0xFF23262F, alpha));
+		g.fillGradient(x, y + cardH / 4, x + cardW, y + cardH - 4,
+				withAlpha(color, alpha / 3), withAlpha(color, alpha / 5));
+		g.fill(x, y + cardH - 4, x + cardW, y + cardH, withAlpha(color, alpha));
+		int iconSize = Math.max(2, cardW / 5);
+		int iconX = x + (cardW - iconSize) / 2;
+		int iconY = y + (int) (cardH * 0.25F);
+		g.fill(iconX, iconY, iconX + iconSize, iconY + iconSize, withAlpha(0xFFFFFFFF, alpha / 2));
+		g.fill(x + 5, y + cardH - 17, x + cardW - 5, y + cardH - 15, withAlpha(0xFFFFFFFF, alpha / 3));
+	}
+
 	// ---------------------------------------------------------------- Act 4: the showcase
 
 	/**
@@ -476,6 +532,7 @@ public final class CaseScreen extends Screen {
 	 * with the prize.
 	 */
 	private void drawShowcase(GuiGraphicsExtractor g, float t01, double showcaseLocal) {
+		boolean maxWin = isMaxWin();
 		int rarity = winner.rarity().color;
 		int rgb = rarity & 0x00FFFFFF;
 		int ordinal = winner.rarity().ordinal();
@@ -505,6 +562,9 @@ public final class CaseScreen extends Screen {
 		if (ambient > 0) {
 			g.fillGradient(0, 0, width, height / 3, (ambient << 24) | rgb, 0x00000000);
 			g.fillGradient(0, height - height / 3, width, height, 0x00000000, (ambient << 24) | rgb);
+		}
+		if (maxWin) {
+			drawGoldRain(g, showcaseLocal);
 		}
 
 		// The landing flash: rarity-tinted, strongest for the rarest drops.
@@ -575,13 +635,20 @@ public final class CaseScreen extends Screen {
 		icon(g, winner, centre, (int) itemY, scale);
 
 		// Rarity, name and chance fade in one after another, rising slightly as they land.
+		// A MAX WIN gets an immediate gold title instead of the ordinary rarity label.
 		float rarityFade = stageFade(t01, 0.28F);
-		if (rarityFade > 0) {
-			int y = (int) (itemCentreY - itemPx / 2 - 34 - (1 - rarityFade) * 8);
+		if (maxWin) {
+			float maxFade = clamp01((float) (showcaseLocal / 0.25));
+			if (maxFade > 0) {
+				int y = Math.max(8, (int) (itemCentreY - itemPx / 2 - 34 - (1 - maxFade) * 8));
+				scaled(g, "MAX WIN", centre, y, 2.1F, withAlpha(GOLD, (int) (maxFade * 255)));
+			}
+		} else if (rarityFade > 0) {
+			int y = Math.max(8, (int) (itemCentreY - itemPx / 2 - 34 - (1 - rarityFade) * 8));
 			scaled(g, winner.rarity().label.toUpperCase(Locale.ROOT), centre, y, 1.7F,
 					withAlpha(rarity, (int) (rarityFade * 255)));
 		}
-		float nameFade = stageFade(t01, 0.38F);
+		float nameFade = maxWin ? clamp01((float) (showcaseLocal / 0.35)) : stageFade(t01, 0.38F);
 		int nameY = (int) (itemCentreY + itemPx / 2 + 16);
 		if (nameFade > 0) {
 			int y = nameY - (int) ((1 - nameFade) * 8);
@@ -589,14 +656,28 @@ public final class CaseScreen extends Screen {
 			scaled(g, winner.name(), centre, y, nameScale, withAlpha(0xFFFFFFFF, (int) (nameFade * 255)));
 		}
 		int infoY = nameY + 28;
-		float chanceFade = stageFade(t01, 0.52F);
 		boolean hasChance = tier > 0 && winner.chanceAt(tier) > 0;
-		if (hasChance && chanceFade > 0) {
-			DecimalFormat format = new DecimalFormat("0.#####", DecimalFormatSymbols.getInstance(Locale.ROOT));
-			g.centeredText(font, "Base drop chance: " + format.format(winner.chanceAt(tier)) + "%", centre, infoY,
-					withAlpha(0xFFB8BEC9, (int) (chanceFade * 255)));
+		if (maxWin) {
+			// Give the counter its own row. It starts at zero, jumps rapidly to each
+			// stop, and pauses there; the schedule is capped so even 200M is brief.
+			float valueFade = clamp01((float) (showcaseLocal / 0.15));
+			if (valueFade > 0) {
+				int valueY = Math.min(infoY, height - 58);
+				long shown = maxWinValueAt(showcaseLocal);
+				g.centeredText(font, "ITEM VALUE (COINS)", centre, valueY,
+						withAlpha(GOLD, (int) (valueFade * 255)));
+				scaled(g, formatCoins(shown), centre, valueY + 13, 1.65F,
+						withAlpha(0xFFFFF3B0, (int) (valueFade * 255)));
+			}
+		} else {
+			float chanceFade = stageFade(t01, 0.52F);
+			if (hasChance && chanceFade > 0) {
+				DecimalFormat format = new DecimalFormat("0.#####", DecimalFormatSymbols.getInstance(Locale.ROOT));
+				g.centeredText(font, "Base drop chance: " + format.format(winner.chanceAt(tier)) + "%", centre, infoY,
+						withAlpha(0xFFB8BEC9, (int) (chanceFade * 255)));
+			}
 		}
-		if (!others.isEmpty()) {
+		if (!others.isEmpty() && !maxWin) {
 			float alsoFade = stageFade(t01, 0.66F);
 			if (alsoFade > 0) {
 				int labelY = infoY + (hasChance ? 14 : 0);
@@ -616,6 +697,68 @@ public final class CaseScreen extends Screen {
 		if (hintFade > 0) {
 			g.centeredText(font, "Esc: close", centre, height - 22, withAlpha(0xFF8A909E, (int) (hintFade * 255)));
 		}
+	}
+
+	/** Deterministic falling gold streaks; no particle entity or frame-state is needed. */
+	private void drawGoldRain(GuiGraphicsExtractor g, double time) {
+		float fade = clamp01((float) (time / 0.25));
+		if (fade <= 0) {
+			return;
+		}
+		int count = Math.max(28, Math.min(64, width / 10));
+		for (int i = 0; i < count; i++) {
+			double h1 = hash01(i * 11 + 101);
+			double h2 = hash01(i * 11 + 102);
+			double h3 = hash01(i * 11 + 103);
+			double cycle = fract(time * (0.18 + h2 * 0.28) + h3);
+			int x = (int) (h1 * width + Math.sin(time * 1.3 + i) * 6);
+			int y = (int) (cycle * (height + 40)) - 20;
+			if (x < 0 || x >= width || y < 0 || y >= height) {
+				continue;
+			}
+			int length = 4 + (int) (h2 * 10);
+			int endY = Math.min(height, y + length);
+			int alpha = (int) (fade * (80 + h2 * 130));
+			int rgb = i % 3 == 0 ? 0xFFFFF3B0 : i % 3 == 1 ? (GOLD & 0x00FFFFFF) : 0xFFFFE080;
+			g.fill(x, y, x + 2, endY, (alpha << 24) | rgb);
+			if (i % 4 == 0) {
+				g.fill(x - 1, y + 2, x + 3, y + 4, ((alpha / 2) << 24) | rgb);
+			}
+		}
+	}
+
+	/**
+	 * Value shown by the MAX WIN counter. Each of the four rises takes at most
+	 * 0.20 seconds, followed by a pause; the whole sequence is shortened if a
+	 * custom showcase duration is shorter than the default.
+	 */
+	private long maxWinValueAt(double time) {
+		if (!isMaxWin()) {
+			return winner.value();
+		}
+		double total = Math.max(1.0, config.revealSeconds + SHOWCASE_HOLD);
+		double start = Math.min(0.45, total * 0.10);
+		double stepSeconds = Math.min(0.72, Math.max(0.08, (total - start - 0.35) / 4.0));
+		double riseSeconds = Math.min(0.20, stepSeconds * 0.35);
+		if (time <= start) {
+			return 0;
+		}
+		double elapsed = time - start;
+		int step = (int) (elapsed / stepSeconds);
+		if (step >= MAX_WIN_STOPS.length - 1) {
+			return winner.value();
+		}
+		double local = elapsed - step * stepSeconds;
+		double p = Math.max(0, Math.min(1, local / riseSeconds));
+		double eased = 1 - Math.pow(1 - p, 3);
+		double fraction = MAX_WIN_STOPS[step]
+				+ (MAX_WIN_STOPS[step + 1] - MAX_WIN_STOPS[step]) * eased;
+		return Math.round(winner.value() * fraction);
+	}
+
+	private static String formatCoins(long value) {
+		DecimalFormat format = new DecimalFormat("#,###", DecimalFormatSymbols.getInstance(Locale.ROOT));
+		return format.format(value).replace(',', ' ');
 	}
 
 	// ---------------------------------------------------------------- helpers

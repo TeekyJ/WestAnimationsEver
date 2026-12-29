@@ -36,8 +36,9 @@ Mouse clicks are ignored.
 Settings are in `config/slayerrng.properties` (`caseOpenSeconds` = how long the closed case
 sits before it opens, `spinSeconds` = reel length, default 10s, `settleSeconds` = how long the
 stopped reel sits on the winner before the showcase, `revealSeconds` = how long the showcase
-holds on screen, and `closeOnLowHealth`, which closes the popup if you take damage below 40%
-health). Restart the game after editing. Note: an existing config file keeps its saved values —
+holds on screen, `maxWinThreshold` = coin value above which MAX WIN plays (default 10,000,000),
+and `closeOnLowHealth`, which closes the popup if you take damage below 40% health). Restart the
+game after editing. Note: an existing config file keeps its saved values —
 edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle beat.
 
 ## How it behaves
@@ -52,22 +53,25 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   so a 1% item appears about as often as a 1% item should, and commons dominate like they do
   in the actual drop table. (Revenant Flesh is a guaranteed drop, so it fills most of the reel.)
 - The reel launches like CS2 — a fast blur, then a long, incremental deceleration over the
-  last twenty-odd cards, creeping the final stretch and gliding to a dead stop, dead-centre on
-  the winner (never at the edge of the card). The tick sounds space out, deepen and get louder
+  final stretch, creeping into the stop and gliding to a dead stop, dead-centre on the winner
+  (never at the edge of the card). The tick sounds space out, deepen and get louder
   as it slows. The spin is drawn out on purpose (10s by default) because it will only play
   rarely, not on every kill.
 - After it stops, the reel **stays put for a beat** (`settleSeconds`, 1.5s by default): the
-  pointer breathes, a gold halo pulses behind it and the winning card lifts out of the strip
-  in its rarity colour. Nothing is named yet on purpose — the showcase does the reveal.
+  pointer breathes, a rarity-coloured halo pulses behind it and the winning card lifts out of
+  the strip in its rarity colour. Nothing is named yet on purpose — the showcase does the reveal.
 - Then the CS2-style **showcase**: the item zooms out of its card with a rarity-tinted flash,
   floats over a glowing halo with expanding shockwave rings, a pedestal line and rising
   sparkles, while the rarity, name and drop chance fade in one after another. Rarer drops get a
   bigger flash, more rings and more sparkles — Gold/RNGesus drops go all-out.
+- Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
+  title and a stepped coin counter that rises quickly, pauses at several values, and finishes
+  on the item's worth. The counter uses the same short schedule for small and very large wins.
 - If a menu or the chat box is open, the case waits up to 10 seconds for you to close it.
 - Item icons are vanilla stand-ins, not the SkyBlock textures.
 
 ## Changing it
-- Drops, chances and colours: `src/main/java/com/slayerrng/loot/RevenantLoot.java`
+- Drops, chances, colours and estimated coin values: `src/main/java/com/slayerrng/loot/RevenantLoot.java`
 - Chat message patterns: `src/main/java/com/slayerrng/detect/ChatParser.java`
 - The case artwork and layout: `src/main/java/com/slayerrng/ui/CaseScreen.java`
 
