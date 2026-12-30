@@ -264,13 +264,15 @@ public final class CaseScreen extends Screen {
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-		// The vanilla background: the world behind, blurred, with a soft gradient.
-		// Exactly like CS2 — everything that is not the animation is blurred.
-		super.extractBackground(g, mouseX, mouseY, partialTick);
-		// A whisper of extra vignette top and bottom to seat the white/gold UI.
+		// Do not render the vanilla background here. It draws the blurred world,
+		// which can reveal dropped items on the ground during the case and reel.
+		// Paint an opaque near-black stage instead, so no gameplay can show through.
+		g.fill(0, 0, width, height, 0xFF101014);
+		// A subtle opaque vignette keeps the case and reel readable without any
+		// translucent background through which the game could leak.
 		int vh = Math.max(1, height / 4);
-		g.fillGradient(0, 0, width, vh, 0x33000000, 0x00000000);
-		g.fillGradient(0, height - vh, width, height, 0x00000000, 0x33000000);
+		g.fillGradient(0, 0, width, vh, 0xFF1A1A22, 0xFF101014);
+		g.fillGradient(0, height - vh, width, height, 0xFF101014, 0xFF050507);
 	}
 
 	@Override

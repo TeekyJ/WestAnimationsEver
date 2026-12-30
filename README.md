@@ -42,8 +42,9 @@ game after editing. Note: an existing config file keeps its saved values —
 edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle beat.
 
 ## How it behaves
-- Like CS2, the whole screen is the animation: the world behind it is blurred (the vanilla
-  menu blur), and only the case / reel / result are sharp. There is no dark box anymore.
+- The case, reel and result play over an **opaque near-black stage**. The blurred gameplay
+  background is not rendered, so dropped items on the ground cannot reveal themselves during
+  the animation.
 - When a boss dies you first see the **Revenant case** — a steel case with a zombie face
   stamped on it. It trembles, the lid lifts with a golden glow and a chest creak, and only
   then does the reel start. Your loot stays hidden until the reel stops.
@@ -66,11 +67,11 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   circle effects. Rarer drops get a bigger flash and more sparkles.
 - Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
   title and a continuous coin counter. The value starts at **0** and follows these linear ranges:
-  - **0–1,000:** 3 seconds; **1,000–10,000:** 3 seconds; **10,000–100,000:** 3 seconds;
-    **100,000–1M:** 3 seconds.
-  - **1M–10M:** 5 seconds; **10M–100M:** 5 seconds. Above 100M, counting continues at the
-    same coins-per-second rate as the 10M–100M range. If the item ends partway through a
-    range, the counter stops at its exact value.
+  - **0–1,000:** 1.5 seconds; **1,000–10,000:** 1.5 seconds; **10,000–100,000:** 1.5 seconds;
+    **100,000–1M:** 1.5 seconds.
+  - **1M–10M:** 2.5 seconds; **10M–100M:** 2.5 seconds. Above 100M, counting continues at the
+    same coins-per-second rate as the 10M–100M range (**36M coins/second**). If the item ends
+    partway through a range, the counter stops at its exact value.
   - Every **10,000,000 coins** crossing gives the gold amount a much larger, explosive pop,
     shake, angular gold shards and a layered challenge fanfare; the count keeps rising without
     stops. The amount is larger and gold, grows gradually within a bounded size, and has

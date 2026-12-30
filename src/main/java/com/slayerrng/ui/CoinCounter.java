@@ -7,10 +7,11 @@ import java.util.List;
  * Time-based coin count for a MAX WIN showcase.
  *
  * <p>Each range has its own linear pace: 0–1K, 1K–10K, 10K–100K and
- * 100K–1M take three seconds each; 1M–10M and 10M–100M take five seconds
- * each. Above 100M, the count continues at the same coins-per-second rate as
- * the 10M–100M range. If the item ends partway through a range, the counter
- * stops at that exact item value instead of continuing to the range boundary.</p>
+ * 100K–1M take 1.5 seconds each; 1M–10M and 10M–100M take 2.5 seconds
+ * each. This is twice as fast as the previous timeline, while preserving its
+ * acceleration. Above 100M, the count continues at the same coins-per-second
+ * rate as the 10M–100M range. If the item ends partway through a range, the
+ * counter stops at that exact item value instead of continuing to the boundary.</p>
  */
 final class CoinCounter {
 	/** No hidden delay: the requested segment durations include the whole count. */
@@ -20,7 +21,7 @@ final class CoinCounter {
 	private static final long[] VALUE_BOUNDARIES = {
 			0L, 1_000L, 10_000L, 100_000L, 1_000_000L, 10_000_000L, 100_000_000L
 	};
-	private static final double[] SEGMENT_SECONDS = {3.0, 3.0, 3.0, 3.0, 5.0, 5.0};
+	private static final double[] SEGMENT_SECONDS = {1.5, 1.5, 1.5, 1.5, 2.5, 2.5};
 	private static final double HIGH_VALUE_COINS_PER_SECOND =
 			(100_000_000.0 - 10_000_000.0) / SEGMENT_SECONDS[SEGMENT_SECONDS.length - 1];
 
