@@ -36,7 +36,7 @@ Mouse clicks are ignored.
 Settings are in `config/slayerrng.properties` (`caseOpenSeconds` = how long the closed case
 sits before it opens, `spinSeconds` = reel length, default 10s, `settleSeconds` = how long the
 stopped reel sits on the winner before the showcase, `revealSeconds` = base showcase duration
-(MAX WIN extends it for the continuous coin count), `maxWinThreshold` = coin value above which MAX WIN plays (default 10,000,000),
+(the showcase extends it for the continuous coin count), `maxWinThreshold` = coin value above which the MAX WIN gold/ingot celebration plays (default 10,000,000; the coin counter is shown for every item),
 and `closeOnLowHealth`, which closes the popup if you take damage below 40% health). Restart the
 game after editing. Note: an existing config file keeps its saved values —
 edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle beat.
@@ -49,7 +49,7 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   stamped on it. It trembles, the lid lifts with a golden glow and a chest creak, and only
   then does the reel start. Your loot stays hidden until the reel stops.
 - The result is always your real drop, taken from the chat message. With several drops, the
-  rarest is the case result and the rest are listed under it. With none, it lands on Revenant Flesh.
+  rarest is the case result and the rest appear as icons under it. With none, it lands on Revenant Flesh.
 - The other cards on the reel are sampled with each item's **real drop chance** at that tier,
   so a 1% item appears about as often as a 1% item should, and commons dominate like they do
   in the actual drop table. (Revenant Flesh is a guaranteed drop, so it fills most of the reel.)
@@ -65,22 +65,27 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   pointer breathes, a rarity-coloured halo pulses behind it and the winning card lifts out of
   the strip in its rarity colour. Nothing is named yet on purpose — the showcase does the reveal.
 - Then the CS2-style **showcase**: the item zooms out of its card with a rarity-tinted flash,
-  floats over a glowing halo with crisp light beams, a pedestal line and rising sparkles,
-  while the rarity, name and drop chance fade in one after another. There are no expanding
-  circle effects. Rarer drops get a bigger flash and more sparkles.
-- Drops worth **more than 10,000,000 coins** get a **MAX WIN** showcase: falling gold, a gold
-  title and a continuous coin counter. The value starts at **0** and follows these linear ranges:
+  floats over a glowing halo with crisp light beams, a pedestal line and rising sparkles.
+  The winning item's name and coin value are the only text; the surrounding titles, rarity and
+  chance labels, and control hints are removed. Item names remain on the reel cards, and any
+  additional drops appear as icons only. There are no expanding circle effects. Rarer drops get
+  a bigger flash and more sparkles.
+- **Every item** gets a continuous coin counter and a pop at its exact final price. Drops worth
+  **more than 10,000,000 coins** additionally get the **MAX WIN** falling-gold celebration. The
+  value starts at **0** and follows these linear ranges:
   - **0–1,000:** 1.5 seconds; **1,000–10,000:** 1.5 seconds; **10,000–100,000:** 1.5 seconds;
     **100,000–1M:** 1.5 seconds.
-  - **1M–10M:** 2.5 seconds; **10M–100M:** 2.5 seconds. Above 100M, counting continues at the
-    same coins-per-second rate as the 10M–100M range (**36M coins/second**). If the item ends
-    partway through a range, the counter stops at its exact value.
-  - Every **10,000,000 coins** crossing gives the gold amount a much larger, explosive pop,
-    shake, angular gold shards and a layered challenge fanfare; the count keeps rising without
-    stops. The amount is larger and gold, grows gradually within a bounded size, and has
-    **no progress bar**. For an item worth **strictly more than 50,000,000 coins**, full-screen
-    gold-ingot rain starts when the displayed amount reaches **25,000,000**. The showcase stays
-    open for the whole count and final celebration.
+  - **1M–10M:** 2.5 seconds; **10M–100M:** 18 seconds (**5M coins/second**). Above 100M,
+    counting continues at **5M coins/second**. In particular, 10M→49M takes about 7.8 seconds
+    instead of rushing to the final value. If the item ends partway through a range, the counter
+    stops at its exact value.
+  - The gold amount gets an explosive pop, shake, angular gold shards and a layered challenge
+    fanfare at **1M, 5M, 20M, 50M, 100M, 150M and 200M**, then at **every 100M after 200M**.
+    The exact final item price gets that pop too, even when it is not one of those milestones.
+    The count keeps rising without stops. The amount is larger and gold, grows gradually within
+    a bounded size, and has **no progress bar**. For an item worth **strictly more than
+    50,000,000 coins**, full-screen gold-ingot rain starts when the displayed amount reaches
+    **25,000,000**. The showcase stays open for the whole count and final celebration.
 - Item coin amounts come from the public, keyless [SkyCofl NEU price feed](https://sky.coflnet.com/api/prices/neu).
   Its flat market snapshot supplies one value per item, not player-specific sell/buy quotes.
   The feed is fetched asynchronously, cached in `config/slayerrng-prices.json`, and refreshed

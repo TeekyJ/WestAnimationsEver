@@ -128,7 +128,7 @@ public final class SlayerRngClient implements ClientModInitializer {
 	}
 
 	private void queue(int tier, List<LootEntry> drops) {
-		// The rarest drop is the case result; everything else is listed underneath.
+		// The rarest drop is the case result; everything else appears as icons underneath.
 		List<LootEntry> sorted = new ArrayList<>(drops);
 		sorted.sort(Comparator.<LootEntry>comparingInt(e -> e.rarity().ordinal()).reversed()
 				.thenComparingDouble(e -> e.chanceAt(5)));

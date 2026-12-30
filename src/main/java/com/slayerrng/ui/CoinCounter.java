@@ -4,26 +4,36 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Time-based coin count for a MAX WIN showcase.
+ * Time-based coin count for the item-value showcase.
  *
- * <p>Each range has its own linear pace: 0–1K, 1K–10K, 10K–100K and
- * 100K–1M take 1.5 seconds each; 1M–10M and 10M–100M take 2.5 seconds
- * each. This is twice as fast as the previous timeline, while preserving its
- * acceleration. Above 100M, the count continues at the same coins-per-second
- * rate as the 10M–100M range. If the item ends partway through a range, the
- * counter stops at that exact item value instead of continuing to the boundary.</p>
+ * <p>Each early range has its own linear pace: 0–1K, 1K–10K, 10K–100K and
+ * 100K–1M take 1.5 seconds each, and 1M–10M takes 2.5 seconds. The high-value
+ * range is deliberately slower: 10M–100M takes 18 seconds (5M coins/second),
+ * and counting above 100M continues at that same rate. This gives rare drops
+ * time to build anticipation instead of jumping from 10M to their final value.
+ * If the item ends partway through a range, the counter stops at that exact
+ * item value instead of continuing to the boundary.</p>
  */
 final class CoinCounter {
 	/** No hidden delay: the requested segment durations include the whole count. */
 	static final double START_DELAY = 0.0;
-	static final long MILESTONE_STEP = 10_000_000L;
 
 	private static final long[] VALUE_BOUNDARIES = {
 			0L, 1_000L, 10_000L, 100_000L, 1_000_000L, 10_000_000L, 100_000_000L
 	};
-	private static final double[] SEGMENT_SECONDS = {1.5, 1.5, 1.5, 1.5, 2.5, 2.5};
-	private static final double HIGH_VALUE_COINS_PER_SECOND =
-			(100_000_000.0 - 10_000_000.0) / SEGMENT_SECONDS[SEGMENT_SECONDS.length - 1];
+	private static final double HIGH_VALUE_COINS_PER_SECOND = 5_000_000.0;
+	private static final double[] SEGMENT_SECONDS = {
+			1.5, 1.5, 1.5, 1.5, 2.5,
+			(100_000_000.0 - 10_000_000.0) / HIGH_VALUE_COINS_PER_SECOND
+	};
+
+	/** The requested early payday values; after 200M, each new 100M is a payday. */
+	private static final long[] MILESTONE_VALUES = {
+			1_000_000L, 5_000_000L, 20_000_000L, 50_000_000L,
+			100_000_000L, 150_000_000L, 200_000_000L
+	};
+	private static final long HIGH_MILESTONE_STEP = 100_000_000L;
+	private static final long FIRST_HIGH_MILESTONE = 300_000_000L;
 
 	private final long target;
 	private final double duration;
@@ -88,8 +98,10 @@ final class CoinCounter {
 	}
 
 	/**
-	 * Every 10M milestone crossed between two displayed values, in ascending order,
-	 * followed by the exact final value when it is not already a 10M milestone.
+	 * The configured payday milestones crossed between two displayed values, in
+	 * ascending order, followed by the exact final value when it is not already
+	 * one of those milestones. Every item price therefore gets a final pop, even
+	 * when it is not a scheduled milestone.
 	 *
 	 * <p>This is intentionally based on values rather than wall-clock timestamps:
 	 * a slow frame can jump over several milestones, and none of those events may
@@ -114,19 +126,26 @@ final class CoinCounter {
 	}
 
 	private List<Milestone> createMilestones() {
-		if (target == 0) {
-			return List.of();
-		}
 		List<Milestone> result = new ArrayList<>();
-		for (long value = MILESTONE_STEP; value < target; ) {
-			result.add(new Milestone(value, timeForValue(value)));
-			if (value > Long.MAX_VALUE - MILESTONE_STEP) {
+		if (target == 0) {
+			// Even a zero-valued test item gets its final pop at the showcase start.
+			return List.of(new Milestone(0L, endTime()));
+		}
+		for (long value : MILESTONE_VALUES) {
+			if (value >= target) {
 				break;
 			}
-			value += MILESTONE_STEP;
+			result.add(new Milestone(value, timeForValue(value)));
 		}
-		// Keep the exact-target celebration, including when the target itself is
-		// a multiple of 10M; the loop above deliberately excludes that boundary.
+		for (long value = FIRST_HIGH_MILESTONE; value < target; ) {
+			result.add(new Milestone(value, timeForValue(value)));
+			if (value > Long.MAX_VALUE - HIGH_MILESTONE_STEP) {
+				break;
+			}
+			value += HIGH_MILESTONE_STEP;
+		}
+		// The exact target always gets one pop. If it is already a scheduled
+		// milestone, the loop above deliberately stopped before adding it again.
 		if (result.isEmpty() || result.get(result.size() - 1).value() != target) {
 			result.add(new Milestone(target, endTime()));
 		}
