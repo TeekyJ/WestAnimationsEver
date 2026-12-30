@@ -307,8 +307,8 @@ public final class CaseScreen extends Screen {
 		if (settled && !settleSoundPlayed) {
 			settleSoundPlayed = true;
 			play(SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 0.5F, 1.0F);
-			if (ItemValueApi.valueFor(winner) < LOW_VALUE_FART_THRESHOLD) {
-				play(SoundEvents.ENTITY_SLIME_SQUISH, 0.65F, 1.0F);
+			if (itemValue < LOW_VALUE_FART_THRESHOLD) {
+				play(SoundEvents.ENTITY_SLIME_SQUISH.value(), 0.65F, 1.0F);
 			}
 		}
 
