@@ -82,8 +82,10 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   - The gold amount gets an explosive pop, shake, angular gold shards and a layered challenge
     fanfare at **1M, 5M, 20M, 50M, 100M, 150M and 200M**, then at **every 100M after 200M**.
     The exact final item price gets that pop too, even when it is not one of those milestones.
-    The count keeps rising without stops. The amount is larger and gold, grows gradually within
-    a bounded size, and has **no progress bar**. For an item worth **strictly more than
+    The amount rocks back and forth by about one degree with a very small idle shake, while the
+    pop and shard burst ease over roughly **1.8** and **2.4 seconds**. The numeric count keeps
+    its existing speed and keeps rising without stops. The amount is larger and gold, grows
+    gradually within a bounded size, and has **no progress bar**. For an item worth **strictly more than
     50,000,000 coins**, full-screen gold-ingot rain starts when the displayed amount reaches
     **25,000,000**. The showcase stays open for the whole count and final celebration.
 - Item coin amounts come from the public, keyless [SkyCofl NEU price feed](https://sky.coflnet.com/api/prices/neu).

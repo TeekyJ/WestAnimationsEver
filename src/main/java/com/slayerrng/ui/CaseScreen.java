@@ -44,9 +44,12 @@ public final class CaseScreen extends Screen {
 	private static final double SHOWCASE_HOLD = 1.3;
 	/** The exact value remains on screen briefly after the continuous count finishes. */
 	private static final double COIN_FINAL_HOLD_SECONDS = 1.5;
-	private static final double COIN_POP_SECONDS = 0.55;
-	private static final double COIN_BURST_SECONDS = 0.70;
-	private static final double COIN_SHAKE_SECONDS = 0.42;
+	private static final double COIN_POP_SECONDS = 1.80;
+	private static final double COIN_BURST_SECONDS = 2.40;
+	private static final double COIN_SHAKE_SECONDS = 1.20;
+	private static final float COIN_ROCK_DEGREES = 1.0F;
+	private static final float COIN_IDLE_SHAKE_X = 0.45F;
+	private static final float COIN_IDLE_SHAKE_Y = 0.30F;
 	private static final float COIN_FONT_START_SCALE = 2.2F;
 	private static final float COIN_FONT_END_SCALE = 3.6F;
 	private static final long INGOT_ITEM_THRESHOLD = 50_000_000L;
@@ -122,8 +125,9 @@ public final class CaseScreen extends Screen {
 
 	/** Keep every item's showcase open for its count and exact-price final pop. */
 	private double showcaseDuration() {
-		return Math.max(config.revealSeconds + SHOWCASE_HOLD,
-				coinCounter.endTime() + COIN_FINAL_HOLD_SECONDS);
+		// Keep the screen open long enough for the slower final pop and burst.
+		double finalHold = Math.max(COIN_FINAL_HOLD_SECONDS, COIN_BURST_SECONDS + 0.8);
+		return Math.max(config.revealSeconds + SHOWCASE_HOLD, coinCounter.endTime() + finalHold);
 	}
 
 	private boolean isMaxWin() {
@@ -703,11 +707,13 @@ public final class CaseScreen extends Screen {
 			float valueScale = Math.min(6.2F, baseValueScale * pop);
 			float fitScale = (width - 24F) / Math.max(1, font.width(amount));
 			valueScale = Math.min(valueScale, Math.max(0.75F, fitScale));
-			// Scale around the middle of the text rather than letting it grow downward.
-			int amountY = valueY + 13 - Math.round((valueScale - COIN_FONT_START_SCALE) * 4.5F);
-			int[] shake = coinShake(milestoneAge, milestone);
+			// Scale and rotate around the middle of the text rather than letting it
+			// grow or rock away from its anchored position.
+			float amountY = valueY + 13 - (valueScale - COIN_FONT_START_SCALE) * 4.5F;
+			float[] shake = coinShake(showcaseLocal, milestoneAge, milestone, growth);
+			float rotation = coinRockingRadians(showcaseLocal, growth);
 			int amountAlpha = (int) (valueFade * 255);
-			drawGoldAmount(g, amount, centre + shake[0], amountY + shake[1], valueScale, amountAlpha);
+			drawGoldAmount(g, amount, centre + shake[0], amountY + shake[1], valueScale, amountAlpha, rotation);
 		}
 
 		// Additional drops remain as icons only, without a surrounding text label.
@@ -823,34 +829,59 @@ public final class CaseScreen extends Screen {
 		}
 	}
 
-	/** Gold text with a dark offset shadow keeps the amount readable over rain and light. */
-	private void drawGoldAmount(GuiGraphicsExtractor g, String text, int centreX, int y, float scale, int alpha) {
+	/** Gold text with a dark offset shadow, rotated around its visual centre. */
+	private void drawGoldAmount(GuiGraphicsExtractor g, String text, float centreX, float y, float scale,
+			int alpha, float rotationRadians) {
+		float pivotY = y + 4.2F * scale;
+		g.pose().pushMatrix();
+		g.pose().translate(centreX, pivotY);
+		g.pose().rotate(rotationRadians);
+		g.pose().translate(-centreX, -pivotY);
 		scaled(g, text, centreX + 2, y + 3, scale, withAlpha(GOLD_DARK, (int) (alpha * 0.85F)));
 		scaled(g, text, centreX, y, scale, withAlpha(GOLD, alpha));
+		g.pose().popMatrix();
 	}
 
-	/** A short, decaying shake attached to the milestone's pop. */
-	private static int[] coinShake(double age, long milestone) {
-		if (age < 0 || age >= COIN_SHAKE_SECONDS) {
-			return new int[] {0, 0};
+	/** A tiny idle shake plus a softer, slower decay after each payday. */
+	private float[] coinShake(double showcaseLocal, double milestoneAge, long milestone, float growth) {
+		float anticipation = 0.65F + 0.35F * clamp01(growth);
+		float idleX = (float) Math.sin(showcaseLocal * 2.05) * COIN_IDLE_SHAKE_X * anticipation;
+		float idleY = (float) Math.cos(showcaseLocal * 1.67) * COIN_IDLE_SHAKE_Y * anticipation;
+		if (milestoneAge < 0 || milestoneAge >= COIN_SHAKE_SECONDS) {
+			return new float[] {idleX, idleY};
 		}
-		float decay = 1.0F - (float) (age / COIN_SHAKE_SECONDS);
-		float phase = (float) (age * 78.0 + milestone * 0.013);
-		return new int[] {
-				Math.round((float) Math.sin(phase) * 7.0F * decay),
-				Math.round((float) Math.cos(phase * 1.17) * 4.0F * decay)
+		float decay = 1.0F - (float) (milestoneAge / COIN_SHAKE_SECONDS);
+		float phase = (float) (milestoneAge * 24.0 + milestone * 0.013);
+		float amplitude = 1.8F;
+		return new float[] {
+				idleX + (float) Math.sin(phase) * amplitude * decay,
+				idleY + (float) Math.cos(phase * 1.17) * amplitude * 0.55F * decay
 		};
 	}
 
-	/** A much larger overshoot and settle for the number at each payday crossing. */
-	private static float coinPop(double milestoneAge) {
+	/** Rock gently around the anchored centre as anticipation builds. */
+	private float coinRockingRadians(double showcaseLocal, float growth) {
+		float degrees = COIN_ROCK_DEGREES * (0.65F + 0.35F * clamp01(growth));
+		return (float) (Math.toRadians(degrees) * Math.sin(showcaseLocal * 1.25));
+	}
+
+	/** A larger overshoot and settle for the number at each payday crossing. */
+	private float coinPop(double milestoneAge) {
 		if (milestoneAge < 0 || milestoneAge >= COIN_POP_SECONDS) {
 			return 1;
 		}
-		float p = (float) (milestoneAge / COIN_POP_SECONDS);
-		// A fast punch-in, then a visible settle. This is intentionally much
-		// stronger than the gradual font growth between milestones.
-		return 1 + 1.05F * (float) Math.sin(Math.PI * p) * (1 - 0.15F * p);
+		double p = milestoneAge / COIN_POP_SECONDS;
+		// Ease into the bigger size, then ease back down. Both halves have a
+		// gentle start and finish, giving the pop time to read as anticipation.
+		double riseEnd = 0.58;
+		if (p < riseEnd) {
+			double q = p / riseEnd;
+			double eased = q * q * (3 - 2 * q);
+			return (float) (1 + 0.95 * eased);
+		}
+		double q = (p - riseEnd) / (1 - riseEnd);
+		double eased = q * q * (3 - 2 * q);
+		return (float) (1 + 0.95 * (1 - eased));
 	}
 
 	/** Angular gold shards and a flash celebrate without expanding circles or pausing. */
@@ -859,7 +890,9 @@ public final class CaseScreen extends Screen {
 			return;
 		}
 		float p = (float) Math.min(1.0, milestoneAge / COIN_BURST_SECONDS);
-		float fade = 1 - p;
+		// Smoothstep makes the shards drift out slowly instead of snapping away.
+		p = p * p * (3 - 2 * p);
+		float fade = (float) Math.pow(1 - p, 1.35);
 		if (fade <= 0) {
 			return;
 		}
@@ -953,7 +986,7 @@ public final class CaseScreen extends Screen {
 		Icons.draw(g, entry, centreX, centreY, scale);
 	}
 
-	private void scaled(GuiGraphicsExtractor g, String text, int centreX, int y, float scale, int color) {
+	private void scaled(GuiGraphicsExtractor g, String text, float centreX, float y, float scale, int color) {
 		g.pose().pushMatrix();
 		g.pose().translate(centreX, y);
 		g.pose().scale(scale, scale);
