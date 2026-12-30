@@ -26,7 +26,7 @@ public final class Config {
 	public double revealSeconds = 4.0;
 	/** How long to wait after "quest complete" for the loot messages. */
 	public long lootDelayMs = 900;
-	/** A drop worth more than this many coins triggers the MAX WIN showcase (gold rain + coin counter). */
+	/** A drop worth more than this many coins triggers the MAX WIN gold/ingot celebration. */
 	public long maxWinThreshold = 10_000_000L;
 
 	private static Path file() {

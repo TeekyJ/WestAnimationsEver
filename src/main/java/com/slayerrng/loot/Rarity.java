@@ -1,13 +1,14 @@
 package com.slayerrng.loot;
 
-/** Counter-Strike style rarity tiers. Colours are ARGB. */
+/** SkyBlock item rarities. Colours are ARGB and follow SkyBlock's chat colours. */
 public enum Rarity {
-	CONSUMER("Token Drop", 0xFFB0C3D9),
-	MIL_SPEC("Mil-Spec", 0xFF4B69FF),
-	RESTRICTED("Restricted", 0xFF8847FF),
-	CLASSIFIED("Classified", 0xFFD32CE6),
-	COVERT("Covert", 0xFFEB4B4B),
-	GOLD("RNGesus", 0xFFFFD700);
+	COMMON("Common", 0xFFFFFFFF),
+	UNCOMMON("Uncommon", 0xFF55FF55),
+	RARE("Rare", 0xFF5555FF),
+	EPIC("Epic", 0xFFAA00AA),
+	LEGENDARY("Legendary", 0xFFFFAA00),
+	MYTHIC("Mythic", 0xFFFF55FF),
+	DIVINE("Divine", 0xFF55FFFF);
 
 	public final String label;
 	public final int color;

@@ -1,0 +1,6 @@
+# Local toolchains, downloaded research, and standalone test harnesses
+.cache/
+.tools/
+.gradle/
+build/
+image-search/

@@ -10,7 +10,7 @@ import java.util.List;
  * @param rarity  colour tier on the reel
  * @param chances base drop chance in percent for boss tiers I to V, 0 = cannot drop at that tier
  * @param aliases names that may appear in the Hypixel drop message
- * @param value   rough auction-house value in coins, used for the MAX WIN showcase
+ * @param value   fallback coin value used when the public price feed is unavailable
  */
 public record LootEntry(String id, String name, Rarity rarity, double[] chances, List<String> aliases, long value) {
 	/** @param tier 1-5, or 0 when unknown */
