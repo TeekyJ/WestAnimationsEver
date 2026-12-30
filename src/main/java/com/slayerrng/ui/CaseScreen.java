@@ -52,6 +52,7 @@ public final class CaseScreen extends Screen {
 	private static final float COIN_FONT_END_SCALE = 3.6F;
 	private static final long INGOT_ITEM_THRESHOLD = 50_000_000L;
 	private static final long INGOT_RAIN_THRESHOLD = 25_000_000L;
+	private static final long LOW_VALUE_FART_THRESHOLD = 10_000_000L;
 
 	private final LootEntry winner;
 	private long itemValue;
@@ -301,10 +302,14 @@ public final class CaseScreen extends Screen {
 			lastCard = middle;
 		}
 
-		// The reel has landed: one deep thunk, then the winner glows under the pointer.
+		// The reel has landed: a deep vanilla bass-drum beat drop, then the winner
+		// glows under the pointer. Low-value rewards get a comedic fart-like squish.
 		if (settled && !settleSoundPlayed) {
 			settleSoundPlayed = true;
-			play(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.9F);
+			play(SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 0.5F, 1.0F);
+			if (ItemValueApi.valueFor(winner) < LOW_VALUE_FART_THRESHOLD) {
+				play(SoundEvents.ENTITY_SLIME_SQUISH, 0.65F, 1.0F);
+			}
 		}
 
 		// Act 4: the showcase. The frozen reel stays behind the dim so the item

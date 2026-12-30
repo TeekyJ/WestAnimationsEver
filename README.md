@@ -58,6 +58,9 @@ edit them there (e.g. `spinSeconds=10.0`) to get the longer spin and the settle 
   (never at the edge of the card). The tick sounds space out, deepen and get louder
   as it slows. Large cards and a wide stride keep only a handful of items visible at once.
   The spin is drawn out on purpose (10s by default) because it will only play rarely, not on every kill.
+- When the reel lands, a deep vanilla **bass-drum beat drop** plays. Rewards valued **strictly below
+  10,000,000 coins** also get a comedic slime-squish fart-like sound. Only vanilla sound effects are
+  used; no copyrighted music is bundled.
 - After it stops, the reel **stays put for a beat** (`settleSeconds`, 1.5s by default): the
   pointer breathes, a rarity-coloured halo pulses behind it and the winning card lifts out of
   the strip in its rarity colour. Nothing is named yet on purpose — the showcase does the reveal.
